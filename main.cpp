@@ -32,7 +32,7 @@ unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (
 KinectDevice *kinect = nullptr;				// Opened Kinect device
 
 // Display configurations
-const int winWidth = 1400, winHeight = 1050;
+const int winWidth = 1024, winHeight = 768;
 
 // Initialization functions
 void initState();
@@ -43,6 +43,7 @@ void initKinect();
 
 // Callback functions (these run whenever specific events occur)
 void cleanup();
+void framebufferSizeCallback(GLFWwindow* window, int width, int height);
 void processInput(GLFWwindow *window);
 
 // Drawing
@@ -58,11 +59,11 @@ int main() {
     }
 
     // Setup OpenGL context
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
-    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 4);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
-	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+	glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
     glfwWindowHint(GLFW_DEPTH_BITS, 24);
 
     window = glfwCreateWindow(winWidth, winHeight, "SandSlope", nullptr, nullptr);
@@ -81,6 +82,12 @@ int main() {
         return -1;
     }
 
+	// Rendering target represented by pixel dimensions
+	int fbW, fbH;
+	glfwSetFramebufferSizeCallback(window, framebufferSizeCallback);
+	glfwGetFramebufferSize(window, &fbW, &fbH);
+	glViewport(0, 0, fbW, fbH);
+
     // Initialize State
     try {
         initState();
@@ -98,6 +105,7 @@ int main() {
 
     // Render loop (the main loop)
     while (!glfwWindowShouldClose(window)) {
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);     // Wipes black buffer so you can draw on blank slate
 
 		// Input
 		processInput(window);
@@ -106,7 +114,6 @@ int main() {
 		render();
 
 		// Check and call events and swap the buffers
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);     // Wipes black buffer so you can draw on blank slate
         glfwSwapBuffers(window);                                // Swaps color buffers to produce updated window
 		glfwPollEvents();                                       // Process window-system events
     }
@@ -135,9 +142,6 @@ void initOpenGL() {
 
 	// Enable depth testing
 	glEnable(GL_DEPTH_TEST);
-
-	// Set viewport
-	glViewport(0, 0, winWidth, winHeight);
 
 	// Compile and link shader program
 	vector<GLuint> shaders;
@@ -277,6 +281,10 @@ void cleanup() {
 	}
 	freenect.reset();	// Closes the device, joins the event thread, shuts down libfreenect
     return;
+}
+
+void framebufferSizeCallback(GLFWwindow* window, int width, int height) {
+	glViewport(0, 0, width, height);
 }
 
 void processInput(GLFWwindow *window) {
