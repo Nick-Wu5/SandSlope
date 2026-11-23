@@ -32,11 +32,14 @@ const int winHeight = 1050;
 // Initialization functions
 void initState();
 void initOpenGL();
+void initQuad();
+void initTextures();
 
-// Callback functions
+// Callback functions (these run whenever specific events occur)
 void cleanup();
+void processInput(GLFWwindow *window);
 
-int main(int argc, char** argv) {
+int main() {
     GLFWwindow *window = nullptr;
 
     if (!glfwInit()) {
@@ -59,8 +62,9 @@ int main(int argc, char** argv) {
         glfwTerminate();
         return -1;
     }
-
     glfwMakeContextCurrent(window);
+
+	// Load OpenGL function pointers using Glad
     if (!gladLoadGL(glfwGetProcAddress)) {
         cout << "Failed to load OpenGL via glad" << endl;
         glfwTerminate();
@@ -71,18 +75,30 @@ int main(int argc, char** argv) {
     try {
         initState();
         initOpenGL();
+		initQuad();
+		initTextures();
+
     } catch (const exception& e) {
         // Handle any errors
 		cerr << "Fatal error: " << e.what() << endl;
 		cleanup();
+		glfwTerminate();
 		return -1;
     }
 
-    // Main loop
+    // Render loop (the main loop)
     while (!glfwWindowShouldClose(window)) {
+
+		// Input
+		processInput(window);
+
+		// Rendering
+
+
+		// Check and call events and swap the buffers
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);     // Wipes black buffer so you can draw on blank slate
-        glfwPollEvents();                                       // Process window-system events
         glfwSwapBuffers(window);                                // Swaps color buffers to produce updated window
+		glfwPollEvents();                                       // Process window-system events
     }
 
     cleanup();
@@ -134,6 +150,61 @@ void initOpenGL() {
 	glUseProgram(0);
 }
 
+void initQuad() {
+	// Create a textured quad
+	struct vert {
+		vert(vec2 p, vec2 u) : pos(p), uv(u) {}
+		vec2 pos;	// Vertex position
+		vec2 uv;	// Texture coordinates
+	};
+	vector<vert> verts;
+	verts.push_back(vert(vec2(-1.0f, -1.0f), vec2(0.0, 0.0)));
+	verts.push_back(vert(vec2( 1.0f, -1.0f), vec2(1.0, 0.0)));
+	verts.push_back(vert(vec2( 1.0f,  1.0f), vec2(1.0, 1.0)));
+	verts.push_back(vert(vec2( 1.0f,  1.0f), vec2(1.0, 1.0)));
+	verts.push_back(vert(vec2(-1.0f,  1.0f), vec2(0.0, 1.0)));
+	verts.push_back(vert(vec2(-1.0f, -1.0f), vec2(0.0, 0.0)));
+	vcount = verts.size();
+
+	// Create vertex array object
+	glGenVertexArrays(1, &vao);
+	glBindVertexArray(vao);
+
+	// Create vertex buffer and copy vertices array into it
+	glGenBuffers(1, &vbuf);
+	glBindBuffer(GL_ARRAY_BUFFER, vbuf);
+	glBufferData(GL_ARRAY_BUFFER, vcount * sizeof(vert), verts.data(), GL_STATIC_DRAW);
+	
+	// Specify vertex attributes
+	glEnableVertexAttribArray(0);
+	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(vert), 0);
+	glEnableVertexAttribArray(1);
+	glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(vert), (GLvoid*)sizeof(vec2));
+
+	glBindVertexArray(0);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void initTextures() {
+	// Create textures to hold kinect data
+	colorData = vector<GLubyte>(texWidth * texHeight * 4, 255);
+	depthData = vector<GLubyte>(texWidth * texHeight, 255);
+
+	glGenTextures(1, &colorTex);
+	glBindTexture(GL_TEXTURE_2D, colorTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glBindTexture(GL_TEXTURE_2D, 0);
+
+	glGenTextures(1, &depthTex);
+	glBindTexture(GL_TEXTURE_2D, depthTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, texWidth, texHeight, 0, GL_RED, GL_UNSIGNED_BYTE, depthData.data());
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void cleanup() {
     // Release all resources
 	if (shader) { glDeleteProgram(shader); shader = 0; }
@@ -146,5 +217,11 @@ void cleanup() {
 	colorData.clear();
 	depthData.clear();
     return;
+}
+
+void processInput(GLFWwindow *window) {
+	if (glfwGetKey(window, GLFW_KEY_ESCAPE) == GLFW_PRESS) {
+		glfwSetWindowShouldClose(window, 1);
+	}
 }
 
