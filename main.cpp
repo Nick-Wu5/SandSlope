@@ -32,8 +32,7 @@ unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (
 KinectDevice *kinect = nullptr;				// Opened Kinect device
 
 // Display configurations
-const int winWidth = 1400;
-const int winHeight = 1050;
+const int winWidth = 1400, winHeight = 1050;
 
 // Initialization functions
 void initState();
@@ -45,6 +44,9 @@ void initKinect();
 // Callback functions (these run whenever specific events occur)
 void cleanup();
 void processInput(GLFWwindow *window);
+
+// Drawing
+void render();
 
 int main() {
     GLFWwindow *window = nullptr;
@@ -60,6 +62,7 @@ int main() {
     glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
     glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
     glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+	glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     glfwWindowHint(GLFW_DEPTH_BITS, 24);
 
     window = glfwCreateWindow(winWidth, winHeight, "SandSlope", nullptr, nullptr);
@@ -100,7 +103,7 @@ int main() {
 		processInput(window);
 
 		// Rendering
-
+		render();
 
 		// Check and call events and swap the buffers
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);     // Wipes black buffer so you can draw on blank slate
@@ -246,6 +249,10 @@ void initKinect() {
 	// Start the streams (throws on failure)
 	kinect->startVideo();
 	kinect->startDepth();
+}
+
+void render() {
+	return;
 }
 
 void cleanup() {
