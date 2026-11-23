@@ -1,4 +1,4 @@
-#version 330
+#version 330 core
 
 layout(location = 0) in vec2 pos;		// Position in clip-space
 layout(location = 1) in vec2 uv;		// Texture coordinate

@@ -12,7 +12,7 @@ constexpr int KINECT_HEIGHT = 480;
 
 // Kinect device using the libfreenect C++ wrapper.
 // libfreenect calls VideoCallback/DepthCallback from its own event thread,
-// so frame data is converted into private buffers under a mutex and copied
+// so frame data is copied into private buffers under a mutex and copied
 // out by the main thread with getColor()/getDepth().
 class KinectDevice : public Freenect::FreenectDevice {
 public:
@@ -21,19 +21,20 @@ public:
 	// New color frame (640x480 RGB) -> RGBA
 	void VideoCallback(void *rgb, uint32_t timestamp) override;
 
-	// New depth frame (640x480, millimeters) -> 0-255 (nearer = brighter, 0 = no data)
+	// New depth frame (640x480 uint16, millimeters) -> stored as-is
 	void DepthCallback(void *depth, uint32_t timestamp) override;
 
 	// Copy the latest color frame (RGBA) into out; returns false if no new frame since last call
 	bool getColor(std::vector<uint8_t> &out);
 
-	// Copy the latest depth frame (1 byte/pixel) into out; returns false if no new frame since last call
-	bool getDepth(std::vector<uint8_t> &out);
+	// Copy the latest depth frame (millimeters from the sensor, 0 = no reading) into out;
+	// returns false if no new frame since last call
+	bool getDepth(std::vector<uint16_t> &out);
 
 private:
 	std::mutex mtx;
 	std::vector<uint8_t> colorBuf;
-	std::vector<uint8_t> depthBuf;
+	std::vector<uint16_t> depthBuf;
 	bool newColor, newDepth;
 };
 

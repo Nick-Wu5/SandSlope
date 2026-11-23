@@ -22,13 +22,10 @@ void KinectDevice::VideoCallback(void *rgb, uint32_t timestamp) {
 }
 
 void KinectDevice::DepthCallback(void *depth, uint32_t timestamp) {
+	// Keep the raw millimeters; all interpretation happens in Terrain on the main thread
 	const uint16_t *src = static_cast<const uint16_t*>(depth);
 	lock_guard<mutex> lock(mtx);
-	for (int i = 0; i < KINECT_WIDTH * KINECT_HEIGHT; i++) {
-		uint16_t mm = src[i];
-		depthBuf[i] = (mm == FREENECT_DEPTH_MM_NO_VALUE) ? 0 :
-			(uint8_t)(255 - min<uint32_t>(mm, FREENECT_DEPTH_MM_MAX_VALUE) * 255 / FREENECT_DEPTH_MM_MAX_VALUE);
-	}
+	copy(src, src + KINECT_WIDTH * KINECT_HEIGHT, depthBuf.begin());
 	newDepth = true;
 }
 
@@ -40,7 +37,7 @@ bool KinectDevice::getColor(vector<uint8_t> &out) {
 	return true;
 }
 
-bool KinectDevice::getDepth(vector<uint8_t> &out) {
+bool KinectDevice::getDepth(vector<uint16_t> &out) {
 	lock_guard<mutex> lock(mtx);
 	if (!newDepth) return false;
 	out = depthBuf;
