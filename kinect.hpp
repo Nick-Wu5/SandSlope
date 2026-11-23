@@ -2,6 +2,7 @@
 #define KINECT_HPP
 
 #include <libfreenect.hpp>
+#include <atomic>
 #include <cstdint>
 #include <mutex>
 #include <vector>
@@ -31,7 +32,12 @@ public:
 	// returns false if no new frame since last call
 	bool getDepth(std::vector<uint16_t> &out);
 
+	// Total frames received per stream since the device opened
+	int videoFrameCount() const { return videoFrames.load(); }
+	int depthFrameCount() const { return depthFrames.load(); }
+
 private:
+	std::atomic<int> videoFrames{0}, depthFrames{0};	// Written by the event thread, read by the main thread
 	std::mutex mtx;
 	std::vector<uint8_t> colorBuf;
 	std::vector<uint16_t> depthBuf;

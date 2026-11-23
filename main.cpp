@@ -128,7 +128,7 @@ int main() {
 			static double last = glfwGetTime();
 			if (kinect && glfwGetTime() - last >= 1.0) {
 				last = glfwGetTime();
-				cerr << "DEBUG video=" << kinect->videoFrames << " depth=" << kinect->depthFrames << endl;
+				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount() << endl;
 			}
 		}
 

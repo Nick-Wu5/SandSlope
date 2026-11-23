@@ -19,6 +19,7 @@ void KinectDevice::VideoCallback(void *rgb, uint32_t timestamp) {
 		colorBuf[i * 4 + 3] = 255;
 	}
 	newColor = true;
+	videoFrames++;
 }
 
 void KinectDevice::DepthCallback(void *depth, uint32_t timestamp) {
@@ -27,6 +28,7 @@ void KinectDevice::DepthCallback(void *depth, uint32_t timestamp) {
 	lock_guard<mutex> lock(mtx);
 	copy(src, src + KINECT_WIDTH * KINECT_HEIGHT, depthBuf.begin());
 	newDepth = true;
+	depthFrames++;
 }
 
 bool KinectDevice::getColor(vector<uint8_t> &out) {

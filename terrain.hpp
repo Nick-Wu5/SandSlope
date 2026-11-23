@@ -5,8 +5,8 @@
 #include <vector>
 
 // Sandbox geometry in millimeters -- measure and tune for the physical setup
-constexpr float TERRAIN_FLOOR_MM      = 1200.0f;	// Distance from the Kinect down to the sandbox floor
-constexpr float TERRAIN_MAX_HEIGHT_MM = 300.0f;		// Tallest expected sand pile (top of the display range)
+constexpr float TERRAIN_FLOOR_MM      = 1016.0f;	// Distance from the Kinect down to the sandbox floor
+constexpr float TERRAIN_MAX_HEIGHT_MM = 254.0f;		// Tallest expected sand pile above the floor (40" - 30" = 10")
 
 // Height map of the sand, built from Kinect depth frames.
 // Heights are millimeters above the sandbox floor; NaN marks pixels with no reading.
