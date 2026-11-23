@@ -13,9 +13,8 @@ endif()
 find_package(OpenGL REQUIRED)
 find_package(glfw3 REQUIRED)                  
 find_package(glm REQUIRED)
-find_package(libfreenect REQUIRED)
-find_library(FREENECT_LIB      freenect      HINTS ${FREENECT_LIBRARY_DIRS} REQUIRED)
-find_library(FREENECT_SYNC_LIB freenect_sync HINTS ${FREENECT_LIBRARY_DIRS} REQUIRED)
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(FREENECT REQUIRED IMPORTED_TARGET libfreenect)
 
 # Silence Apple's OpenGL deprecation warnings
 if(APPLE)
@@ -26,9 +25,7 @@ endif()
 add_library(glad STATIC external/glad/src/gl.c)
 target_include_directories(glad PUBLIC external/glad/include)
 
-add_executable(SandSlope main.cpp util.cpp)
-target_include_directories(SandSlope PRIVATE ${FREENECT_INCLUDE_DIRS})
+add_executable(SandSlope main.cpp util.cpp kinect.cpp)
 target_link_libraries(SandSlope PRIVATE
-    OpenGL::GL glfw glm::glm glad
-    ${FREENECT_LIB} ${FREENECT_SYNC_LIB})
+    OpenGL::GL glfw glm::glm glad PkgConfig::FREENECT)
 

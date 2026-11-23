@@ -3,8 +3,10 @@
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <iostream>
+#include <memory>
 #include <vector>
 #include "util.hpp"
+#include "kinect.hpp"
 
 using namespace std;
 using namespace glm;
@@ -17,13 +19,17 @@ GLuint vbuf;			        // Vertex buffer
 GLsizei vcount;			        // Number of vertices
 
 // Texture data
-GLuint colorTex;			    // OpenGL texture holding color data
-GLuint depthTex;			    // OpenGL texture holding depth data
-const GLint texWidth = 640;		// Kinect image dimensions
-const GLint texHeight = 480;
-vector<GLubyte> colorData;	    // Color data from kinect
-vector<GLubyte> depthData;	    // Depth data from kinect
-int viewmode;				    // 0 = show color, 1 = show depth
+GLuint colorTex;			    		// OpenGL texture holding color data
+GLuint depthTex;			    		// OpenGL texture holding depth data
+const GLint texWidth = KINECT_WIDTH;	// Kinect image dimensions
+const GLint texHeight = KINECT_HEIGHT;
+vector<GLubyte> colorData;	    		// Color data from kinect
+vector<GLubyte> depthData;	    		// Depth data from kinect
+int viewmode;				    		// 0 = show color, 1 = show depth
+
+// Kinect (libfreenect) state
+unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
+KinectDevice *kinect = nullptr;				// Opened Kinect device
 
 // Display configurations
 const int winWidth = 1400;
@@ -34,6 +40,7 @@ void initState();
 void initOpenGL();
 void initQuad();
 void initTextures();
+void initKinect();
 
 // Callback functions (these run whenever specific events occur)
 void cleanup();
@@ -77,7 +84,7 @@ int main() {
         initOpenGL();
 		initQuad();
 		initTextures();
-
+		initKinect();
     } catch (const exception& e) {
         // Handle any errors
 		cerr << "Fatal error: " << e.what() << endl;
@@ -190,19 +197,55 @@ void initTextures() {
 	colorData = vector<GLubyte>(texWidth * texHeight * 4, 255);
 	depthData = vector<GLubyte>(texWidth * texHeight, 255);
 
+	// Color texture
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
+	// Filtering
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	// Unbinding
 	glBindTexture(GL_TEXTURE_2D, 0);
 
+	// Depth texture
 	glGenTextures(1, &depthTex);
 	glBindTexture(GL_TEXTURE_2D, depthTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RED, texWidth, texHeight, 0, GL_RED, GL_UNSIGNED_BYTE, depthData.data());
+	// Filtering
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	// Unbinding
 	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void initKinect() {
+	// Create the libfreenect context (also starts its USB event thread)
+	freenect = make_unique<Freenect::Freenect>();
+
+	// Count the Kinects connected to the computer
+	int sensorCount = freenect->deviceCount();
+	if (sensorCount <= 0) throw runtime_error("No connected Kinects!");
+
+	// Try each Kinect until one opens successfully
+	for (int i = 0; i < sensorCount; i++) {
+		try {
+			kinect = &freenect->createDevice<KinectDevice>(i);
+			break;	// No need to check further Kinects
+		} catch (const runtime_error&) {
+			kinect = nullptr;
+		}
+	}
+
+	// Fail if no Kinect was good
+	if (kinect == nullptr) throw runtime_error("Could not connect to Kinect!");
+
+	// Configure streams: 640x480 RGB color, 640x480 depth in mm aligned to the color image
+	kinect->setVideoFormat(FREENECT_VIDEO_RGB, FREENECT_RESOLUTION_MEDIUM);
+	kinect->setDepthFormat(FREENECT_DEPTH_REGISTERED, FREENECT_RESOLUTION_MEDIUM);
+
+	// Start the streams (throws on failure)
+	kinect->startVideo();
+	kinect->startDepth();
 }
 
 void cleanup() {
@@ -216,6 +259,16 @@ void cleanup() {
 	if (depthTex) { glDeleteTextures(1, &depthTex); depthTex = 0; }
 	colorData.clear();
 	depthData.clear();
+
+	// Shut down the Kinect
+	if (kinect) {
+		try {
+			kinect->stopVideo();
+			kinect->stopDepth();
+		} catch (const runtime_error&) {}	// Streams may not have started
+		kinect = nullptr;					// Owned (and deleted) by freenect
+	}
+	freenect.reset();	// Closes the device, joins the event thread, shuts down libfreenect
     return;
 }
 
