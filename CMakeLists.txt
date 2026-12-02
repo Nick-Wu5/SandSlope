@@ -25,7 +25,7 @@ endif()
 add_library(glad STATIC external/glad/src/gl.c)
 target_include_directories(glad PUBLIC external/glad/include)
 
-add_executable(SandSlope main.cpp util.cpp kinect.cpp terrain.cpp)
+add_executable(SandSlope main.cpp util.cpp kinect.cpp terrain.cpp calibration.cpp)
 target_link_libraries(SandSlope PRIVATE
     OpenGL::GL glfw glm::glm glad PkgConfig::FREENECT)
 

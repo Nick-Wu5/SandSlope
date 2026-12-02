@@ -9,6 +9,7 @@
 #include "util.hpp"
 #include "kinect.hpp"
 #include "terrain.hpp"
+#include "calibration.hpp"
 
 using namespace std;
 using namespace glm;
@@ -18,6 +19,9 @@ GLuint shader;			        // Shader program
 GLuint uniXform;		        // Matrix location in shader
 GLuint uniViewmode;		        // Viewmode location in shader
 GLuint uniHeightRange;	        // Height display range location in shader
+GLuint uniContourSpacing;	    // Contour spacing location in shader
+GLuint uniCalibrating;			// Calibration mode flag location in shader
+GLuint uniSelection;			// Selected calibration item location in shader
 GLuint vao;				        // Vertex array object
 GLuint vbuf;			        // Vertex buffer
 GLsizei vcount;			        // Number of vertices
@@ -31,18 +35,32 @@ vector<GLubyte> colorData;	    		// Color data from kinect
 vector<uint16_t> rawDepth;	    		// Latest raw depth frame from kinect (mm)
 Terrain terrain(KINECT_WIDTH, KINECT_HEIGHT);	// Sand height map built from rawDepth
 int viewmode;				    		// 0 = show color, 1 = show height map
+float contourSpacing = 10.0f;			// Height between contour lines (mm); adjust live with - / =
+const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPACING_STEP = 2.0f;
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
 KinectDevice *kinect = nullptr;				// Opened Kinect device
 
 // Display configurations
-const int winWidth = 1024, winHeight = 768;
+const int winWidth = 1024, winHeight = 768;	// Windowed fallback when no projector is connected
 
-// Sandbox bounds within the Kinect image, in texture coordinates [0, 1]
-// (0/1 = use the full depth image; tune these to fit the projection to the sandbox)
-float kpLeft = 0.0f, kpRight = 1.0f;
-float kpBottom = 0.0f, kpTop = 1.0f;
+// Projector <-> Kinect calibration (see README for the procedure)
+const char *CALIBRATION_PATH = "calibration.txt";	// Relative to the working directory (project root)
+Calibration calib;
+bool calibrating = false;		// Calibration mode: color view, overlays, corner editing keys
+int calibSelection = Calibration::TL;	// 0..3 = corner (BL, BR, TR, TL)
+int viewmodeBeforeCalib = 1;	// Restored when leaving calibration mode
+const float CORNER_STEP = 0.002f;	// Corner nudge per arrow press (screen uv, ~2-3 projector px)
+const float COARSE_MULT = 10.0f;	// Shift + arrow multiplier
+
+// Calibration shows a frozen camera snapshot: projecting the live camera image would let the camera
+// film its own projection (recursive video feedback). The snapshot is taken after projecting black
+// for a moment, so the camera sees only the sand and its auto-exposure settles on it.
+enum SnapState { SNAP_NONE, SNAP_BLANKING, SNAP_FROZEN };
+SnapState snapState = SNAP_NONE;
+double snapStart = 0.0;					// glfwGetTime() when blanking began
+const double SNAP_BLANK_SEC = 1.0;		// Black time before the snapshot (projector latency + exposure settle)
 
 // Initialization functions
 void initState();
@@ -58,7 +76,8 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 
 // Drawing
 void render();
-void kinectGetColor();
+bool kinectGetColor();
+void startSnapshot();
 void updateTerrain();
 
 int main() {
@@ -73,16 +92,36 @@ int main() {
 	glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
 	glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
 	glfwWindowHint(GLFW_RESIZABLE, GLFW_TRUE);
+	glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);	// Clicking the laptop screen must not minimize the projector window
 
-	GLFWwindow *window = glfwCreateWindow(winWidth, winHeight, "SandSlope", nullptr, nullptr);
+	// Projector = first monitor that isn't the primary (menu bar) display
+	GLFWmonitor *projector = nullptr;
+	int monitorCount = 0;
+	GLFWmonitor **monitors = glfwGetMonitors(&monitorCount);
+	for (int i = 0; i < monitorCount; i++)
+		if (monitors[i] != glfwGetPrimaryMonitor()) { projector = monitors[i]; break; }
+
+	GLFWwindow *window = nullptr;
+	if (projector) {
+		// Fullscreen at the projector's current mode, so every projector pixel is ours (no mode switch)
+		const GLFWvidmode *mode = glfwGetVideoMode(projector);
+		glfwWindowHint(GLFW_RED_BITS, mode->redBits);
+		glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
+		glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
+		glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+		window = glfwCreateWindow(mode->width, mode->height, "SandSlope", projector, nullptr);
+		cerr << "Projector: " << glfwGetMonitorName(projector) << " " << mode->width << "x" << mode->height << endl;
+	} else {
+		cerr << "No projector found, running windowed" << endl;
+		window = glfwCreateWindow(winWidth, winHeight, "SandSlope", nullptr, nullptr);
+	}
 	if (!window) {
 		cerr << "Window wasn't created" << endl;
 		glfwTerminate();
 		return -1;
 	}
 	glfwMakeContextCurrent(window);
-	glfwSetWindowAspectRatio(window, 16, 9);
-
+	glfwSwapInterval(1);	// Vsync: swap between projector refreshes, so frames never tear
 	// Load OpenGL function pointers using Glad
 	if (!gladLoadGL(glfwGetProcAddress)) {
 		cerr << "Failed to load OpenGL via glad" << endl;
@@ -128,7 +167,8 @@ int main() {
 			static double last = glfwGetTime();
 			if (kinect && glfwGetTime() - last >= 1.0) {
 				last = glfwGetTime();
-				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount() << endl;
+				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount()
+					 << " centerHeightMM=" << terrain.at(KINECT_WIDTH / 2, KINECT_HEIGHT / 2) << endl;
 			}
 		}
 
@@ -147,12 +187,20 @@ void initState() {
 	uniXform = 0;
 	uniViewmode = 0;
 	uniHeightRange = 0;
+	uniContourSpacing = 0;
 	vao = 0;
 	vbuf = 0;
 	vcount = 0;
 	colorTex = 0;
 	heightTex = 0;
 	viewmode = 1;	// Draw height map
+
+	// Saved projector/Kinect alignment, or the default (full Kinect image, upright)
+	if (calib.load(CALIBRATION_PATH))
+		cerr << "Loaded " << CALIBRATION_PATH << endl;
+	else
+		cerr << "No " << CALIBRATION_PATH << ", using default calibration (press C to calibrate)" << endl;
+	calib.print();
 }
 
 void initOpenGL() {
@@ -174,6 +222,9 @@ void initOpenGL() {
 	uniXform = glGetUniformLocation(shader, "xform");
 	uniViewmode = glGetUniformLocation(shader, "viewmode");
 	uniHeightRange = glGetUniformLocation(shader, "heightRange");
+	uniContourSpacing = glGetUniformLocation(shader, "contourSpacing");
+	uniCalibrating = glGetUniformLocation(shader, "calibrating");
+	uniSelection = glGetUniformLocation(shader, "selection");
 
 	// Bind texture image unit
 	glUseProgram(shader);
@@ -226,9 +277,9 @@ void initTextures() {
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
-	// Filtering
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+	// Filtering: linear, so the warped ~2x-enlarged camera image isn't blocky (no NaNs here, unlike the height map)
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	// Unbinding
 	glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -278,8 +329,19 @@ void render() {
 	// Terrain is always kept current (the simulation will need it in every view);
 	// the color image is only fetched when it is being shown
 	updateTerrain();
-	if (viewmode == 0)
-		kinectGetColor();
+	if (calibrating && snapState != SNAP_FROZEN) {
+		// Taking a snapshot: project nothing (the frame was already cleared to black) and throw away
+		// camera frames that may still show the projection, then freeze the first clean one
+		if (glfwGetTime() - snapStart < SNAP_BLANK_SEC) {
+			if (kinect) kinect->getColor(colorData);
+			return;
+		}
+		if (!kinectGetColor()) return;	// Wait for the first frame after blanking
+		snapState = SNAP_FROZEN;
+		cerr << "Calibration snapshot taken (F = retake)" << endl;
+	} else if (!calibrating && viewmode == 0) {
+		kinectGetColor();	// Live camera view outside calibration
+	}
 
 	// Get ready to draw
 	glUseProgram(shader);
@@ -289,17 +351,14 @@ void render() {
 	glActiveTexture(GL_TEXTURE0 + 0);
 	glBindTexture(GL_TEXTURE_2D, viewmode == 0 ? colorTex : heightTex);
 
-	// Transform texture coordinates to fit projection to sandbox
-	mat4 xform(1.0f);
-	xform[0][0] = kpRight - kpLeft;
-	xform[3][0] = kpLeft;
-	xform[1][1] = kpTop - kpBottom;
-	xform[3][1] = kpBottom;
-
 	// Send uniforms to shader
-	glUniformMatrix4fv(uniXform, 1, GL_FALSE, value_ptr(xform));
+	mat3 xform = calib.homography();	// Screen uv -> Kinect uv
+	glUniformMatrix3fv(uniXform, 1, GL_FALSE, value_ptr(xform));
+	glUniform1i(uniCalibrating, calibrating ? 1 : 0);
+	glUniform1i(uniSelection, calibSelection);
 	glUniform1i(uniViewmode, viewmode);
-	glUniform2f(uniHeightRange, 0.0f, TERRAIN_MAX_HEIGHT_MM);	// Floor = black, tallest pile = white
+	glUniform2f(uniHeightRange, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);	// Deepest dig .. tallest pile (base sand lands mid-ramp)
+	glUniform1f(uniContourSpacing, contourSpacing);
 
 	// Draw the textured quad
 	glDrawArrays(GL_TRIANGLES, 0, vcount);
@@ -310,12 +369,19 @@ void render() {
 	glUseProgram(0);
 }
 
-void kinectGetColor() {
-	// Upload the latest color frame, if the Kinect delivered a new one
-	if (!kinect || !kinect->getColor(colorData)) return;
+bool kinectGetColor() {
+	// Upload the latest color frame, if the Kinect delivered a new one; returns whether it did
+	if (!kinect || !kinect->getColor(colorData)) return false;
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texWidth, texHeight, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
+	return true;
+}
+
+void startSnapshot() {
+	// render() blanks the projector, then freezes the next clean camera frame
+	snapState = SNAP_BLANKING;
+	snapStart = glfwGetTime();
 }
 
 void updateTerrain() {
@@ -355,16 +421,73 @@ void framebufferSizeCallback(GLFWwindow* window, int width, int height) {
 	glViewport(0, 0, width, height);
 }
 
-void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods) {
-	// Ignore key repeat
-	if (action != GLFW_PRESS) return;
+// Calibration-mode keys; returns true if the key was handled
+bool calibrationKey(int key, int action, int mods) {
+	bool isArrow = key == GLFW_KEY_LEFT || key == GLFW_KEY_RIGHT || key == GLFW_KEY_UP || key == GLFW_KEY_DOWN;
+	if (action == GLFW_REPEAT && !isArrow) return false;	// Only arrows auto-repeat while held
+
+	// 1..4 = corners in reading order (TL, TR, BR, BL)
+	static const int CORNER_FOR_KEY[4] = { Calibration::TL, Calibration::TR, Calibration::BR, Calibration::BL };
+	if (key >= GLFW_KEY_1 && key <= GLFW_KEY_4) { calibSelection = CORNER_FOR_KEY[key - GLFW_KEY_1]; return true; }
+
+	if (isArrow) {
+		// Move the projected picture at the selected corner in the arrow's screen direction
+		float mult = (mods & GLFW_MOD_SHIFT) ? COARSE_MULT : 1.0f;
+		vec2 dir(key == GLFW_KEY_RIGHT ? 1.0f : key == GLFW_KEY_LEFT ? -1.0f : 0.0f,
+				 key == GLFW_KEY_UP    ? 1.0f : key == GLFW_KEY_DOWN ? -1.0f : 0.0f);
+		calib.nudgeCorner(calibSelection, dir * CORNER_STEP * mult);
+		calib.print();
+		return true;
+	}
 
 	switch (key) {
+	case GLFW_KEY_H: calib.flipHorizontal(); break;
+	case GLFW_KEY_V: calib.flipVertical(); break;
+	case GLFW_KEY_R: calib.rotate90(); break;
+	case GLFW_KEY_BACKSPACE: calib.reset(); break;
+	case GLFW_KEY_F: startSnapshot(); return true;	// Retake the frozen camera snapshot
+	case GLFW_KEY_S:
+		if (calib.save(CALIBRATION_PATH)) cerr << "Saved " << CALIBRATION_PATH << endl;
+		else cerr << "Could not write " << CALIBRATION_PATH << endl;
+		return true;
+	default: return false;
+	}
+	calib.print();
+	return true;
+}
+
+void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods) {
+	if (action == GLFW_RELEASE) return;
+	if (calibrating && calibrationKey(key, action, mods)) return;
+	if (action != GLFW_PRESS) return;	// Ignore key repeat for everything else
+
+	switch (key) {
+	case GLFW_KEY_C:	// Toggle calibration mode (shows the camera image, which is easiest to line up)
+		calibrating = !calibrating;
+		if (calibrating) {
+			viewmodeBeforeCalib = viewmode;
+			viewmode = 0;
+			startSnapshot();
+			cerr << "Calibration mode: 1-4 corners, arrows (+Shift) nudge, "
+					"H/V flip, R rotate, F retake snapshot, Backspace reset, S save, C exit" << endl;
+			calib.print();
+		} else {
+			viewmode = viewmodeBeforeCalib;
+			snapState = SNAP_NONE;
+			cerr << "Calibration mode off (press S in calibration mode to save)" << endl;
+		}
+		break;
 	case GLFW_KEY_ESCAPE:
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
 		break;
 	case GLFW_KEY_SPACE:
 		viewmode = !viewmode;	// Toggle color / height map
+		break;
+	case GLFW_KEY_EQUAL:	// Wider contour spacing (fewer lines)
+	case GLFW_KEY_MINUS:	// Tighter contour spacing (more lines)
+		contourSpacing += (key == GLFW_KEY_EQUAL ? CONTOUR_SPACING_STEP : -CONTOUR_SPACING_STEP);
+		contourSpacing = glm::clamp(contourSpacing, CONTOUR_SPACING_MIN, CONTOUR_SPACING_MAX);
+		cerr << "Contour spacing: " << contourSpacing << " mm" << endl;
 		break;
 	}
 }
