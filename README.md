@@ -50,7 +50,8 @@ startup.
    on the object. Hold **Shift** for 10x steps.
 4. Press **S** to save, then **C** to return to the height map.
 
-**Backspace** resets to the default (full Kinect image, upright).
+**Backspace** resets to the default (full Kinect image, shown upright; v is flipped because
+Kinect row 0 lands at texture v = 0).
 
 ### Keys
 
@@ -58,5 +59,6 @@ startup.
 | ----- | ------------------------------- |
 | Space | Toggle camera / height map view |
 | - / = | Tighter / wider contour spacing |
+| L     | Toggle contour lines            |
 | C     | Toggle calibration mode         |
 | Esc   | Quit                            |

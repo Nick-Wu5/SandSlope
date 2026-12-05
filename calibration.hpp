@@ -16,7 +16,7 @@ struct Calibration {
 
 	Calibration() { reset(); }
 
-	// Default: full Kinect image, flipped vertically (Kinect row 0 is the image top, texture v = 0 is the bottom)
+	// Default: full Kinect image, shown upright (v is flipped because Kinect row 0, the image top, lands at texture v = 0)
 	void reset();
 
 	// Screen uv -> Kinect uv, as a homogeneous 3x3 matrix (divide by z after multiplying)

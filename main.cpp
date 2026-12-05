@@ -20,8 +20,9 @@ GLuint uniXform;		        // Matrix location in shader
 GLuint uniViewmode;		        // Viewmode location in shader
 GLuint uniHeightRange;	        // Height display range location in shader
 GLuint uniContourSpacing;	    // Contour spacing location in shader
+GLuint uniShowContours;			// Contour on/off flag location in shader
 GLuint uniCalibrating;			// Calibration mode flag location in shader
-GLuint uniSelection;			// Selected calibration item location in shader
+GLuint uniSelection;			// Selected calibration corner location in shader
 GLuint vao;				        // Vertex array object
 GLuint vbuf;			        // Vertex buffer
 GLsizei vcount;			        // Number of vertices
@@ -37,6 +38,7 @@ Terrain terrain(KINECT_WIDTH, KINECT_HEIGHT);	// Sand height map built from rawD
 int viewmode;				    		// 0 = show color, 1 = show height map
 float contourSpacing = 10.0f;			// Height between contour lines (mm); adjust live with - / =
 const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPACING_STEP = 2.0f;
+bool showContours = true;				// Draw contour lines on the height map; toggle with L
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -188,6 +190,7 @@ void initState() {
 	uniViewmode = 0;
 	uniHeightRange = 0;
 	uniContourSpacing = 0;
+	uniShowContours = 0;
 	vao = 0;
 	vbuf = 0;
 	vcount = 0;
@@ -195,7 +198,7 @@ void initState() {
 	heightTex = 0;
 	viewmode = 1;	// Draw height map
 
-	// Saved projector/Kinect alignment, or the default (full Kinect image, upright)
+	// Saved projector/Kinect alignment, or the default (full Kinect image, shown upright; v is flipped because Kinect row 0 lands at texture v = 0)
 	if (calib.load(CALIBRATION_PATH))
 		cerr << "Loaded " << CALIBRATION_PATH << endl;
 	else
@@ -223,6 +226,7 @@ void initOpenGL() {
 	uniViewmode = glGetUniformLocation(shader, "viewmode");
 	uniHeightRange = glGetUniformLocation(shader, "heightRange");
 	uniContourSpacing = glGetUniformLocation(shader, "contourSpacing");
+	uniShowContours = glGetUniformLocation(shader, "showContours");
 	uniCalibrating = glGetUniformLocation(shader, "calibrating");
 	uniSelection = glGetUniformLocation(shader, "selection");
 
@@ -238,7 +242,7 @@ void initQuad() {
 	struct vert {
 		vert(vec2 p, vec2 u) : pos(p), uv(u) {}
 		vec2 pos;	// Vertex position
-		vec2 uv;	// Texture coordinates
+		vec2 uv;	// Screen uv (0..1 across the projector frame); the shader maps it to Kinect uv
 	};
 	vector<vert> verts;
 	verts.push_back(vert(vec2(-1.0f, -1.0f), vec2(0.0, 0.0)));
@@ -277,7 +281,7 @@ void initTextures() {
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
-	// Filtering: linear, so the warped ~2x-enlarged camera image isn't blocky (no NaNs here, unlike the height map)
+	// Filtering: linear, so the warped camera image (~3x enlarged on the projector, see sampleHeight in sh_f.glsl) isn't blocky (no NaNs here, unlike the height map)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	// Unbinding
@@ -359,6 +363,7 @@ void render() {
 	glUniform1i(uniViewmode, viewmode);
 	glUniform2f(uniHeightRange, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);	// Deepest dig .. tallest pile (base sand lands mid-ramp)
 	glUniform1f(uniContourSpacing, contourSpacing);
+	glUniform1i(uniShowContours, showContours ? 1 : 0);
 
 	// Draw the textured quad
 	glDrawArrays(GL_TRIANGLES, 0, vcount);
@@ -488,6 +493,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 		contourSpacing += (key == GLFW_KEY_EQUAL ? CONTOUR_SPACING_STEP : -CONTOUR_SPACING_STEP);
 		contourSpacing = glm::clamp(contourSpacing, CONTOUR_SPACING_MIN, CONTOUR_SPACING_MAX);
 		cerr << "Contour spacing: " << contourSpacing << " mm" << endl;
+		break;
+	case GLFW_KEY_L:	// Toggle contour lines
+		showContours = !showContours;
+		cerr << "Contour lines " << (showContours ? "on" : "off") << endl;
 		break;
 	}
 }
