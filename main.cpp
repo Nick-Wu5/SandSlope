@@ -39,6 +39,7 @@ int viewmode;				    		// 0 = show color, 1 = show height map
 float contourSpacing = 10.0f;			// Height between contour lines (mm); adjust live with - / =
 const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPACING_STEP = 2.0f;
 bool showContours = true;				// Draw contour lines on the height map; toggle with L
+bool showRawHeights = false;			// Debug: render the unfiltered height map instead of the stable one; toggle with D
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -81,6 +82,7 @@ void render();
 bool kinectGetColor();
 void startSnapshot();
 void updateTerrain();
+void updateTerrainRegion();
 
 int main() {
 	if (!glfwInit()) {
@@ -169,8 +171,7 @@ int main() {
 			static double last = glfwGetTime();
 			if (kinect && glfwGetTime() - last >= 1.0) {
 				last = glfwGetTime();
-				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount()
-					 << " centerHeightMM=" << terrain.at(KINECT_WIDTH / 2, KINECT_HEIGHT / 2) << endl;
+				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount() << endl;
 			}
 		}
 
@@ -204,6 +205,7 @@ void initState() {
 	else
 		cerr << "No " << CALIBRATION_PATH << ", using default calibration (press C to calibrate)" << endl;
 	calib.print();
+	updateTerrainRegion();
 }
 
 void initOpenGL() {
@@ -390,14 +392,36 @@ void startSnapshot() {
 }
 
 void updateTerrain() {
-	// Rebuild the height map from the latest depth frame, if the Kinect delivered a new one
+	// Feed the latest depth frame to the stability filter, if the Kinect delivered a new one
 	if (!kinect || !kinect->getDepth(rawDepth)) return;
-	terrain.update(rawDepth);
+	terrain.update(rawDepth, glfwGetTime());
 
-	// Upload the height map for rendering
+	// Upload the stable height map for rendering (or the raw one, to compare against with D)
+	const vector<float> &heights = showRawHeights ? terrain.rawHeights() : terrain.heights();
 	glBindTexture(GL_TEXTURE_2D, heightTex);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texWidth, texHeight, GL_RED, GL_FLOAT, terrain.heights().data());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texWidth, texHeight, GL_RED, GL_FLOAT, heights.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
+}
+
+void updateTerrainRegion() {
+	// Only Kinect pixels inside the projected area count toward the terrain's activity and version.
+	// A pixel is inside if the inverse homography (Kinect uv -> screen uv) lands it within the screen (0..1).
+	mat3 kinectToScreen = inverse(calib.homography());
+	vector<uint8_t> region(texWidth * texHeight);
+	int inside = 0;
+	for (int y = 0; y < texHeight; y++) {
+		for (int x = 0; x < texWidth; x++) {
+			vec3 p = kinectToScreen * vec3((x + 0.5f) / texWidth, (y + 0.5f) / texHeight, 1.0f);	// Pixel center
+			vec2 screenUV = vec2(p) / p.z;
+			bool in = p.z > 0.0f	// z <= 0: beyond the quad's horizon, never on screen
+				&& all(greaterThanEqual(screenUV, vec2(0.0f))) && all(lessThanEqual(screenUV, vec2(1.0f)));
+			region[y * texWidth + x] = in ? 1 : 0;
+			inside += in ? 1 : 0;
+		}
+	}
+	terrain.setRegion(region);
+	cerr << "Terrain counting region: " << inside << " Kinect pixels ("
+		 << 100.0 * inside / (texWidth * texHeight) << "% of the image)" << endl;
 }
 
 void cleanup() {
@@ -479,6 +503,7 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 		} else {
 			viewmode = viewmodeBeforeCalib;
 			snapState = SNAP_NONE;
+			updateTerrainRegion();	// The projected area may have moved
 			cerr << "Calibration mode off (press S in calibration mode to save)" << endl;
 		}
 		break;
@@ -497,6 +522,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 	case GLFW_KEY_L:	// Toggle contour lines
 		showContours = !showContours;
 		cerr << "Contour lines " << (showContours ? "on" : "off") << endl;
+		break;
+	case GLFW_KEY_D:	// Debug: compare raw and stable height maps
+		showRawHeights = !showRawHeights;
+		cerr << "Showing " << (showRawHeights ? "raw" : "stable") << " heights" << endl;
 		break;
 	}
 }

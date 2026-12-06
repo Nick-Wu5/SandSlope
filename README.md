@@ -29,7 +29,7 @@ Connect the projector as an **extended** display at its native resolution
 (1400x1050 for mine) with the projector's aspect setting on 1:1/native. The app
 opens fullscreen on the first non-primary display at its current resolution, or
 in a 1024x768 window if there is only one display. Physically position the
-projector so its lit area slightly overshoots the sandbox on every side.
+projector so its lit area best fits the sandbox on every side.
 
 ### 4. Calibrate (projector <-> Kinect alignment)
 
@@ -55,10 +55,11 @@ Kinect row 0 lands at texture v = 0).
 
 ### Keys
 
-| Key   | Action                          |
-| ----- | ------------------------------- |
-| Space | Toggle camera / height map view |
-| - / = | Tighter / wider contour spacing |
-| L     | Toggle contour lines            |
-| C     | Toggle calibration mode         |
-| Esc   | Quit                            |
+| Key   | Action                                 |
+| ----- | -------------------------------------- |
+| Space | Toggle camera / height map view        |
+| - / = | Tighter / wider contour spacing        |
+| L     | Toggle contour lines                   |
+| D     | Toggle raw / stable height map (debug) |
+| C     | Toggle calibration mode                |
+| Esc   | Quit                                   |
