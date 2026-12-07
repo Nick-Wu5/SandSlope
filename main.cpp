@@ -15,17 +15,17 @@ using namespace std;
 using namespace glm;
 
 // Global state
-GLuint shader;			        // Shader program
-GLuint uniXform;		        // Matrix location in shader
-GLuint uniViewmode;		        // Viewmode location in shader
-GLuint uniHeightRange;	        // Height display range location in shader
-GLuint uniContourSpacing;	    // Contour spacing location in shader
-GLuint uniShowContours;			// Contour on/off flag location in shader
-GLuint uniCalibrating;			// Calibration mode flag location in shader
-GLuint uniSelection;			// Selected calibration corner location in shader
-GLuint vao;				        // Vertex array object
-GLuint vbuf;			        // Vertex buffer
-GLsizei vcount;			        // Number of vertices
+GLuint terrainShader;			// Terrain shader program (terrain_v/f.glsl)
+GLuint uniXform;		        // Matrix location in terrain shader
+GLuint uniViewmode;		        // Viewmode location in terrain shader
+GLuint uniHeightRange;	        // Height display range location in terrain shader
+GLuint uniContourSpacing;	    // Contour spacing location in terrain shader
+GLuint uniShowContours;			// Contour on/off flag location in terrain shader
+GLuint uniCalibrating;			// Calibration mode flag location in terrain shader
+GLuint uniSelection;			// Selected calibration corner location in terrain shader
+GLuint terrainVao;				// Terrain quad vertex array object
+GLuint terrainVbuf;				// Terrain quad vertex buffer
+GLsizei terrainVcount;			// Terrain quad vertex count
 
 // Texture data
 GLuint colorTex;			    		// OpenGL texture holding color data
@@ -186,15 +186,15 @@ int main() {
 
 void initState() {
 	// Initialize global state
-	shader = 0;
+	terrainShader = 0;
 	uniXform = 0;
 	uniViewmode = 0;
 	uniHeightRange = 0;
 	uniContourSpacing = 0;
 	uniShowContours = 0;
-	vao = 0;
-	vbuf = 0;
-	vcount = 0;
+	terrainVao = 0;
+	terrainVbuf = 0;
+	terrainVcount = 0;
 	colorTex = 0;
 	heightTex = 0;
 	viewmode = 1;	// Draw height map
@@ -212,11 +212,11 @@ void initOpenGL() {
 	// Set clear color
 	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
-	// Compile and link shader program
+	// Compile and link the terrain shader program
 	vector<GLuint> shaders;
-	shaders.push_back(compileShader(GL_VERTEX_SHADER, "sh_v.glsl"));
-	shaders.push_back(compileShader(GL_FRAGMENT_SHADER, "sh_f.glsl"));
-	shader = linkProgram(shaders);
+	shaders.push_back(compileShader(GL_VERTEX_SHADER, "terrain_v.glsl"));
+	shaders.push_back(compileShader(GL_FRAGMENT_SHADER, "terrain_f.glsl"));
+	terrainShader = linkProgram(shaders);
 
 	// Release shader sources
 	for (auto s = shaders.begin(); s != shaders.end(); ++s)
@@ -224,17 +224,17 @@ void initOpenGL() {
 	shaders.clear();
 
 	// Locate uniforms
-	uniXform = glGetUniformLocation(shader, "xform");
-	uniViewmode = glGetUniformLocation(shader, "viewmode");
-	uniHeightRange = glGetUniformLocation(shader, "heightRange");
-	uniContourSpacing = glGetUniformLocation(shader, "contourSpacing");
-	uniShowContours = glGetUniformLocation(shader, "showContours");
-	uniCalibrating = glGetUniformLocation(shader, "calibrating");
-	uniSelection = glGetUniformLocation(shader, "selection");
+	uniXform = glGetUniformLocation(terrainShader, "xform");
+	uniViewmode = glGetUniformLocation(terrainShader, "viewmode");
+	uniHeightRange = glGetUniformLocation(terrainShader, "heightRange");
+	uniContourSpacing = glGetUniformLocation(terrainShader, "contourSpacing");
+	uniShowContours = glGetUniformLocation(terrainShader, "showContours");
+	uniCalibrating = glGetUniformLocation(terrainShader, "calibrating");
+	uniSelection = glGetUniformLocation(terrainShader, "selection");
 
 	// Bind texture image unit
-	glUseProgram(shader);
-	GLuint texLoc = glGetUniformLocation(shader, "tex");
+	glUseProgram(terrainShader);
+	GLuint texLoc = glGetUniformLocation(terrainShader, "tex");
 	glUniform1i(texLoc, 0);
 	glUseProgram(0);
 }
@@ -253,16 +253,16 @@ void initQuad() {
 	verts.push_back(vert(vec2( 1.0f,  1.0f), vec2(1.0, 1.0)));
 	verts.push_back(vert(vec2(-1.0f,  1.0f), vec2(0.0, 1.0)));
 	verts.push_back(vert(vec2(-1.0f, -1.0f), vec2(0.0, 0.0)));
-	vcount = verts.size();
+	terrainVcount = verts.size();
 
 	// Create vertex array object
-	glGenVertexArrays(1, &vao);
-	glBindVertexArray(vao);
+	glGenVertexArrays(1, &terrainVao);
+	glBindVertexArray(terrainVao);
 
 	// Create vertex buffer and copy vertices array into it
-	glGenBuffers(1, &vbuf);
-	glBindBuffer(GL_ARRAY_BUFFER, vbuf);
-	glBufferData(GL_ARRAY_BUFFER, vcount * sizeof(vert), verts.data(), GL_STATIC_DRAW);
+	glGenBuffers(1, &terrainVbuf);
+	glBindBuffer(GL_ARRAY_BUFFER, terrainVbuf);
+	glBufferData(GL_ARRAY_BUFFER, terrainVcount * sizeof(vert), verts.data(), GL_STATIC_DRAW);
 	
 	// Specify vertex attributes
 	glEnableVertexAttribArray(0);
@@ -283,7 +283,7 @@ void initTextures() {
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
-	// Filtering: linear, so the warped camera image (~3x enlarged on the projector, see sampleHeight in sh_f.glsl) isn't blocky (no NaNs here, unlike the height map)
+	// Filtering: linear, so the warped camera image (~3x enlarged on the projector, see sampleHeight in terrain_f.glsl) isn't blocky (no NaNs here, unlike the height map)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	// Unbinding
@@ -350,14 +350,14 @@ void render() {
 	}
 
 	// Get ready to draw
-	glUseProgram(shader);
-	glBindVertexArray(vao);
+	glUseProgram(terrainShader);
+	glBindVertexArray(terrainVao);
 
 	// Activate texture
 	glActiveTexture(GL_TEXTURE0 + 0);
 	glBindTexture(GL_TEXTURE_2D, viewmode == 0 ? colorTex : heightTex);
 
-	// Send uniforms to shader
+	// Send uniforms to the terrain shader
 	mat3 xform = calib.homography();	// Screen uv -> Kinect uv
 	glUniformMatrix3fv(uniXform, 1, GL_FALSE, value_ptr(xform));
 	glUniform1i(uniCalibrating, calibrating ? 1 : 0);
@@ -368,7 +368,7 @@ void render() {
 	glUniform1i(uniShowContours, showContours ? 1 : 0);
 
 	// Draw the textured quad
-	glDrawArrays(GL_TRIANGLES, 0, vcount);
+	glDrawArrays(GL_TRIANGLES, 0, terrainVcount);
 
 	// Revert context state
 	glBindTexture(GL_TEXTURE_2D, 0);
@@ -426,11 +426,11 @@ void updateTerrainRegion() {
 
 void cleanup() {
 	// Release all resources
-	if (shader) { glDeleteProgram(shader); shader = 0; }
+	if (terrainShader) { glDeleteProgram(terrainShader); terrainShader = 0; }
 	uniXform = 0;
-	if (vao) { glDeleteVertexArrays(1, &vao); vao = 0; }
-	if (vbuf) { glDeleteBuffers(1, &vbuf); vbuf = 0; }
-	vcount = 0;
+	if (terrainVao) { glDeleteVertexArrays(1, &terrainVao); terrainVao = 0; }
+	if (terrainVbuf) { glDeleteBuffers(1, &terrainVbuf); terrainVbuf = 0; }
+	terrainVcount = 0;
 	if (colorTex) { glDeleteTextures(1, &colorTex); colorTex = 0; }
 	if (heightTex) { glDeleteTextures(1, &heightTex); heightTex = 0; }
 	colorData.clear();
