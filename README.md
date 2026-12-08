@@ -20,7 +20,7 @@ From the project root:
 ```sh
 cmake -S . -B build     # configure (run once, or after changing CMakeLists.txt or adding source files)
 cmake --build build     # compile
-./build/SandSlope       # run from the project root
+./build/SandSlope       # run (works from any directory)
 ```
 
 ### 3. Projector
@@ -34,14 +34,14 @@ projector so its lit area best fits the sandbox on every side.
 ### 4. Calibrate (projector <-> Kinect alignment and scale)
 
 The physical setup is described by two independent settings, both in
-`calibration.hpp/.cpp`. Redo both after moving or zooming the projector.
+`src/calibration.hpp/.cpp`. Redo both after moving or zooming the projector.
 
 - **Alignment (corner pin):** maps each projector pixel to the Kinect pixel that
   sees the same spot on the sand (a 4-corner homography). It works entirely in
   image fractions (uv), so it needs no real-world units. Set it with the keys
-  below; it is saved to `calibration.txt` and loaded on startup.
+  below; it is saved to `calibration.txt` in the project root and loaded on startup.
 - **Scale (projected size):** the physical width and height of the lit image on
-  the sand, `PROJ_WIDTH_MM` / `PROJ_HEIGHT_MM` in `calibration.hpp`. Alignment
+  the sand, `PROJ_WIDTH_MM` / `PROJ_HEIGHT_MM` in `src/calibration.hpp`. Alignment
   does not use it. It converts horizontal uv distances to millimeters, so slopes
   can compare horizontal run against the Kinect's heights (already in mm) and
   overlay shapes keep their true size and stay round. Measure the lit area at

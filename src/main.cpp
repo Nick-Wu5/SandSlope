@@ -52,7 +52,7 @@ KinectDevice *kinect = nullptr;				// Opened Kinect device
 const int winWidth = 1024, winHeight = 768;	// Windowed fallback when no projector is connected
 
 // Projector <-> Kinect calibration (see README for the procedure)
-const char *CALIBRATION_PATH = "calibration.txt";	// Relative to the working directory (project root)
+const char *CALIBRATION_PATH = PROJECT_DIR "calibration.txt";	// PROJECT_DIR is set by CMake (absolute path to the project root)
 Calibration calib;
 bool calibrating = false;		// Calibration mode: color view, overlays, corner editing keys
 int calibSelection = Calibration::TL;	// 0..3 = corner (BL, BR, TR, TL)
@@ -205,7 +205,7 @@ void initOpenGL() {
 	// Set clear color
 	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
-	terrainShader = buildProgram("terrain_v.glsl", "terrain_f.glsl");
+	terrainShader = buildProgram(SHADER_DIR "terrain_v.glsl", SHADER_DIR "terrain_f.glsl");
 
 	// Locate uniforms
 	uniXform = glGetUniformLocation(terrainShader, "xform");

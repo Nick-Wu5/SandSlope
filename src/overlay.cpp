@@ -7,7 +7,7 @@ using namespace std;
 using namespace glm;
 
 void Overlay::init() {
-	program = buildProgram("overlay_v.glsl", "overlay_f.glsl");
+	program = buildProgram(SHADER_DIR "overlay_v.glsl", SHADER_DIR "overlay_f.glsl");
 
 	glUseProgram(program);
 	glUniform1i(glGetUniformLocation(program, "spriteTex"), 0);	// Texture unit 0

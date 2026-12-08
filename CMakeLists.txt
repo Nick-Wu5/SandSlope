@@ -25,7 +25,20 @@ endif()
 add_library(glad STATIC external/glad/src/gl.c)
 target_include_directories(glad PUBLIC external/glad/include)
 
-add_executable(SandSlope main.cpp util.cpp kinect.cpp terrain.cpp calibration.cpp analysis.cpp overlay.cpp)
+add_executable(SandSlope
+    src/main.cpp
+    src/util.cpp
+    src/kinect.cpp
+    src/terrain.cpp
+    src/calibration.cpp
+    src/analysis.cpp
+    src/overlay.cpp)
+target_include_directories(SandSlope PRIVATE src)
 target_link_libraries(SandSlope PRIVATE
     OpenGL::GL glfw glm::glm glad PkgConfig::FREENECT)
+
+# Absolute runtime paths, so the app runs from any working directory
+target_compile_definitions(SandSlope PRIVATE
+    SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders/"
+    PROJECT_DIR="${CMAKE_SOURCE_DIR}/")
 
