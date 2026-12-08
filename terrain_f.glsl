@@ -1,15 +1,12 @@
 #version 330 core
 
 smooth in vec3 kinUVW;	// Kinect uv, homogeneous (divide by z)
-smooth in vec2 screenUV;	// Screen uv (0..1 across the projector frame)
 
 uniform sampler2D tex;		// Color texture (viewmode 0) or height map in mm (viewmode 1)
 uniform int viewmode;		// 0 = color camera, 1 = height map
 uniform vec2 heightRange;	// Heights (mm) mapped to the bottom .. top of the color ramp
 uniform float contourSpacing;	// Height between contour lines (mm)
 uniform int showContours;	// 1 = draw contour lines, 0 = elevation colors only
-uniform int calibrating;	// 1 = calibration mode (draw overlays)
-uniform int selection;		// Selected calibration corner: 0..3 = BL, BR, TR, TL
 
 out vec3 outCol;	// Final pixel color
 
@@ -105,17 +102,6 @@ vec3 heightColor(float h, float f, float fw, float fM, float fwM) {
 	return col;
 }
 
-// Calibration overlay: marker on the selected screen corner
-const vec3  OVERLAY_COLOR  = vec3(1.0, 0.0, 1.0);	// Magenta: stands out on sand and on the camera image
-const float CORNER_MARK_UV = 0.05;					// Corner marker radius (screen uv)
-
-vec3 calibrationOverlay(vec3 col) {
-	// Selected corner (0..3 = BL, BR, TR, TL in screen uv)
-	vec2 corner = vec2(selection == 1 || selection == 2 ? 1.0 : 0.0, selection >= 2 ? 1.0 : 0.0);
-	if (distance(screenUV, corner) < CORNER_MARK_UV) col = mix(col, OVERLAY_COLOR, 0.7);
-	return col;
-}
-
 void main() {
 	// Projective divide per fragment: screen pixel -> Kinect texture uv
 	vec2 uv = kinUVW.xy / kinUVW.z;
@@ -134,9 +120,6 @@ void main() {
 	bool inKinect = all(greaterThanEqual(uv, vec2(0.0))) && all(lessThanEqual(uv, vec2(1.0)));
 	if (!inKinect)
 		col = vec3(0.0);
-
-	if (calibrating == 1)
-		col = calibrationOverlay(col);
 
 	outCol = col;
 }

@@ -10,6 +10,8 @@
 #include "kinect.hpp"
 #include "terrain.hpp"
 #include "calibration.hpp"
+#include "analysis.hpp"
+#include "overlay.hpp"
 
 using namespace std;
 using namespace glm;
@@ -21,8 +23,6 @@ GLuint uniViewmode;		        // Viewmode location in terrain shader
 GLuint uniHeightRange;	        // Height display range location in terrain shader
 GLuint uniContourSpacing;	    // Contour spacing location in terrain shader
 GLuint uniShowContours;			// Contour on/off flag location in terrain shader
-GLuint uniCalibrating;			// Calibration mode flag location in terrain shader
-GLuint uniSelection;			// Selected calibration corner location in terrain shader
 GLuint terrainVao;				// Terrain quad vertex array object
 GLuint terrainVbuf;				// Terrain quad vertex buffer
 GLsizei terrainVcount;			// Terrain quad vertex count
@@ -30,16 +30,19 @@ GLsizei terrainVcount;			// Terrain quad vertex count
 // Texture data
 GLuint colorTex;			    		// OpenGL texture holding color data
 GLuint heightTex;			    		// OpenGL texture holding the terrain height map (mm, float)
-const GLint texWidth = KINECT_WIDTH;	// Kinect image dimensions
-const GLint texHeight = KINECT_HEIGHT;
 vector<GLubyte> colorData;	    		// Color data from kinect
 vector<uint16_t> rawDepth;	    		// Latest raw depth frame from kinect (mm)
 Terrain terrain(KINECT_WIDTH, KINECT_HEIGHT);	// Sand height map built from rawDepth
-int viewmode;				    		// 0 = show color, 1 = show height map
+int viewmode = 1;			    		// 0 = show color, 1 = show height map
 float contourSpacing = 10.0f;			// Height between contour lines (mm); adjust live with - / =
 const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPACING_STEP = 2.0f;
 bool showContours = true;				// Draw contour lines on the height map; toggle with L
 bool showRawHeights = false;			// Debug: render the unfiltered height map instead of the stable one; toggle with D
+
+// Analysis grid (screen-space heights) and the overlay pass drawn on top of the terrain
+Analysis analysis;
+Overlay overlay;
+bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -56,6 +59,7 @@ int calibSelection = Calibration::TL;	// 0..3 = corner (BL, BR, TR, TL)
 int viewmodeBeforeCalib = 1;	// Restored when leaving calibration mode
 const float CORNER_STEP = 0.002f;	// Corner nudge per arrow press (screen uv, ~2-3 projector px)
 const float COARSE_MULT = 10.0f;	// Shift + arrow multiplier
+const float CALIB_MARKER_RADIUS_MM = 35.0f;	// Dot on the selected corner (only a quarter of it is on screen)
 
 // Calibration shows a frozen camera snapshot: projecting the live camera image would let the camera
 // film its own projection (recursive video feedback). The snapshot is taken after projecting black
@@ -83,6 +87,8 @@ bool kinectGetColor();
 void startSnapshot();
 void updateTerrain();
 void updateTerrainRegion();
+void addDebugMarkers();
+void logGridSize();
 
 int main() {
 	if (!glfwInit()) {
@@ -185,20 +191,6 @@ int main() {
 }
 
 void initState() {
-	// Initialize global state
-	terrainShader = 0;
-	uniXform = 0;
-	uniViewmode = 0;
-	uniHeightRange = 0;
-	uniContourSpacing = 0;
-	uniShowContours = 0;
-	terrainVao = 0;
-	terrainVbuf = 0;
-	terrainVcount = 0;
-	colorTex = 0;
-	heightTex = 0;
-	viewmode = 1;	// Draw height map
-
 	// Saved projector/Kinect alignment, or the default (full Kinect image, shown upright; v is flipped because Kinect row 0 lands at texture v = 0)
 	if (calib.load(CALIBRATION_PATH))
 		cerr << "Loaded " << CALIBRATION_PATH << endl;
@@ -206,22 +198,14 @@ void initState() {
 		cerr << "No " << CALIBRATION_PATH << ", using default calibration (press C to calibrate)" << endl;
 	calib.print();
 	updateTerrainRegion();
+	logGridSize();
 }
 
 void initOpenGL() {
 	// Set clear color
 	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
-	// Compile and link the terrain shader program
-	vector<GLuint> shaders;
-	shaders.push_back(compileShader(GL_VERTEX_SHADER, "terrain_v.glsl"));
-	shaders.push_back(compileShader(GL_FRAGMENT_SHADER, "terrain_f.glsl"));
-	terrainShader = linkProgram(shaders);
-
-	// Release shader sources
-	for (auto s = shaders.begin(); s != shaders.end(); ++s)
-		glDeleteShader(*s);
-	shaders.clear();
+	terrainShader = buildProgram("terrain_v.glsl", "terrain_f.glsl");
 
 	// Locate uniforms
 	uniXform = glGetUniformLocation(terrainShader, "xform");
@@ -229,14 +213,14 @@ void initOpenGL() {
 	uniHeightRange = glGetUniformLocation(terrainShader, "heightRange");
 	uniContourSpacing = glGetUniformLocation(terrainShader, "contourSpacing");
 	uniShowContours = glGetUniformLocation(terrainShader, "showContours");
-	uniCalibrating = glGetUniformLocation(terrainShader, "calibrating");
-	uniSelection = glGetUniformLocation(terrainShader, "selection");
 
 	// Bind texture image unit
 	glUseProgram(terrainShader);
 	GLuint texLoc = glGetUniformLocation(terrainShader, "tex");
 	glUniform1i(texLoc, 0);
 	glUseProgram(0);
+
+	overlay.init();
 }
 
 void initQuad() {
@@ -276,13 +260,13 @@ void initQuad() {
 
 void initTextures() {
 	// Create textures to hold kinect data
-	colorData = vector<GLubyte>(texWidth * texHeight * 4, 255);
-	rawDepth = vector<uint16_t>(texWidth * texHeight, 0);
+	colorData = vector<GLubyte>(KINECT_WIDTH * KINECT_HEIGHT * 4, 255);
+	rawDepth = vector<uint16_t>(KINECT_WIDTH * KINECT_HEIGHT, 0);
 
 	// Color texture
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, texWidth, texHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, KINECT_WIDTH, KINECT_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
 	// Filtering: linear, so the warped camera image (~3x enlarged on the projector, see sampleHeight in terrain_f.glsl) isn't blocky (no NaNs here, unlike the height map)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -293,7 +277,7 @@ void initTextures() {
 	// (starts as all NaN = "no reading" until the first depth frame arrives)
 	glGenTextures(1, &heightTex);
 	glBindTexture(GL_TEXTURE_2D, heightTex);
-	glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, texWidth, texHeight, 0, GL_RED, GL_FLOAT, terrain.heights().data());
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, KINECT_WIDTH, KINECT_HEIGHT, 0, GL_RED, GL_FLOAT, terrain.heights().data());
 	// Filtering
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
@@ -360,8 +344,6 @@ void render() {
 	// Send uniforms to the terrain shader
 	mat3 xform = calib.homography();	// Screen uv -> Kinect uv
 	glUniformMatrix3fv(uniXform, 1, GL_FALSE, value_ptr(xform));
-	glUniform1i(uniCalibrating, calibrating ? 1 : 0);
-	glUniform1i(uniSelection, calibSelection);
 	glUniform1i(uniViewmode, viewmode);
 	glUniform2f(uniHeightRange, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);	// Deepest dig .. tallest pile (base sand lands mid-ramp)
 	glUniform1f(uniContourSpacing, contourSpacing);
@@ -374,13 +356,20 @@ void render() {
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glBindVertexArray(0);
 	glUseProgram(0);
+
+	// Overlay pass: shapes in screen uv, blended on top of the terrain
+	overlay.clear();
+	if (calibrating)	// Marker on the selected corner (not drawn while blanking: render returned above)
+		overlay.addDot(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
+	if (showDebugMarkers) addDebugMarkers();
+	overlay.draw();
 }
 
 bool kinectGetColor() {
 	// Upload the latest color frame, if the Kinect delivered a new one; returns whether it did
 	if (!kinect || !kinect->getColor(colorData)) return false;
 	glBindTexture(GL_TEXTURE_2D, colorTex);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texWidth, texHeight, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, KINECT_WIDTH, KINECT_HEIGHT, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
 	return true;
 }
@@ -399,42 +388,62 @@ void updateTerrain() {
 	// Upload the stable height map for rendering (or the raw one, to compare against with D)
 	const vector<float> &heights = showRawHeights ? terrain.rawHeights() : terrain.heights();
 	glBindTexture(GL_TEXTURE_2D, heightTex);
-	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, texWidth, texHeight, GL_RED, GL_FLOAT, heights.data());
+	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, KINECT_WIDTH, KINECT_HEIGHT, GL_RED, GL_FLOAT, heights.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
+
+	// Resample the analysis grid once the sand has settled into a new shape (hands out, version changed).
+	// The full analysis (runs, lifts) will run inside this same check, so the grid is always the exact
+	// data its results came from.
+	if (terrain.version() != analysis.builtVersion() && terrain.isCalm(glfwGetTime()))
+		analysis.rebuild(terrain, calib.homography());
+}
+
+void logGridSize() {
+	cerr << "Analysis grid " << GRID_W << "x" << GRID_H << ", cell " << CELL_W_MM << " x " << CELL_H_MM
+		 << " mm (10 cells = " << 10 * CELL_W_MM << " x " << 10 * CELL_H_MM << " mm)" << endl;
+}
+
+void addDebugMarkers() {
+	// Checks for the Done-when of the analysis grid: compare these against the projected image and a ruler
+	const vec4 PEAK_COLOR(1.0f, 0.45f, 0.0f, 0.9f);	// Orange
+	const float CORNER_RADIUS_MM = 15.0f;			// Only a quarter of each corner dot is on screen
+	const float TICK_RADIUS_MM = 3.0f;
+	const float TICK_INSET_MM = 10.0f;				// Ticks sit this far in from the edge they measure along
+	const float PEAK_RADIUS_MM = 8.0f;
+
+	// Grid corners = corners of the projected image
+	for (vec2 c : Calibration::SCREEN_CORNERS) overlay.addDot(c, CORNER_RADIUS_MM, CALIB_MARKER_COLOR);
+
+	// Ruler ticks on every 10th cell boundary: tick k is k * 10 cells from the left / bottom edge
+	vec2 inset = Calibration::mmToUV(vec2(TICK_INSET_MM));
+	for (int i = 10; i < GRID_W; i += 10)
+		overlay.addDot(vec2(float(i) / GRID_W, inset.y), TICK_RADIUS_MM, CALIB_MARKER_COLOR);
+	for (int j = 10; j < GRID_H; j += 10)
+		overlay.addDot(vec2(inset.x, float(j) / GRID_H), TICK_RADIUS_MM, CALIB_MARKER_COLOR);
+
+	// Highest cell: should sit on top of the tallest sand peak (checks the grid's homography sampling)
+	if (!analysis.empty()) {
+		ivec2 peak = analysis.highestCell();
+		overlay.addDot(Analysis::cellCenterUV(peak.x, peak.y), PEAK_RADIUS_MM, PEAK_COLOR);
+	}
 }
 
 void updateTerrainRegion() {
-	// Only Kinect pixels inside the projected area count toward the terrain's activity and version.
-	// A pixel is inside if the inverse homography (Kinect uv -> screen uv) lands it within the screen (0..1).
-	mat3 kinectToScreen = inverse(calib.homography());
-	vector<uint8_t> region(texWidth * texHeight);
-	int inside = 0;
-	for (int y = 0; y < texHeight; y++) {
-		for (int x = 0; x < texWidth; x++) {
-			vec3 p = kinectToScreen * vec3((x + 0.5f) / texWidth, (y + 0.5f) / texHeight, 1.0f);	// Pixel center
-			vec2 screenUV = vec2(p) / p.z;
-			bool in = p.z > 0.0f	// z <= 0: beyond the quad's horizon, never on screen
-				&& all(greaterThanEqual(screenUV, vec2(0.0f))) && all(lessThanEqual(screenUV, vec2(1.0f)));
-			region[y * texWidth + x] = in ? 1 : 0;
-			inside += in ? 1 : 0;
-		}
-	}
-	terrain.setRegion(region);
+	// Only Kinect pixels inside the projected area count toward the terrain's activity and version
+	terrain.setRegion(calib.kinectRegion(KINECT_WIDTH, KINECT_HEIGHT));
+	int inside = terrain.regionPixels();
 	cerr << "Terrain counting region: " << inside << " Kinect pixels ("
-		 << 100.0 * inside / (texWidth * texHeight) << "% of the image)" << endl;
+		 << 100.0 * inside / (KINECT_WIDTH * KINECT_HEIGHT) << "% of the image)" << endl;
 }
 
 void cleanup() {
 	// Release all resources
 	if (terrainShader) { glDeleteProgram(terrainShader); terrainShader = 0; }
-	uniXform = 0;
 	if (terrainVao) { glDeleteVertexArrays(1, &terrainVao); terrainVao = 0; }
 	if (terrainVbuf) { glDeleteBuffers(1, &terrainVbuf); terrainVbuf = 0; }
-	terrainVcount = 0;
 	if (colorTex) { glDeleteTextures(1, &colorTex); colorTex = 0; }
 	if (heightTex) { glDeleteTextures(1, &heightTex); heightTex = 0; }
-	colorData.clear();
-	rawDepth.clear();
+	overlay.destroy();
 
 	// Shut down the Kinect
 	if (kinect) {
@@ -504,6 +513,7 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 			viewmode = viewmodeBeforeCalib;
 			snapState = SNAP_NONE;
 			updateTerrainRegion();	// The projected area may have moved
+			analysis.invalidate();	// New mapping, same terrain version: resample the grid once calm
 			cerr << "Calibration mode off (press S in calibration mode to save)" << endl;
 		}
 		break;
@@ -526,6 +536,11 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 	case GLFW_KEY_D:	// Debug: compare raw and stable height maps
 		showRawHeights = !showRawHeights;
 		cerr << "Showing " << (showRawHeights ? "raw" : "stable") << " heights" << endl;
+		break;
+	case GLFW_KEY_G:	// Debug: analysis grid markers (corners, ruler ticks, highest cell)
+		showDebugMarkers = !showDebugMarkers;
+		cerr << "Debug markers " << (showDebugMarkers ? "on" : "off") << endl;
+		if (showDebugMarkers) logGridSize();
 		break;
 	}
 }

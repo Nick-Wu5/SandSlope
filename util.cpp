@@ -1,10 +1,11 @@
 #include <iostream>
 #include <sstream>
 #include <fstream>
+#include <vector>
 #include "util.hpp"
 using namespace std;
 
-GLuint compileShader(GLenum type, string filename, string prepend) {
+static GLuint compileShader(GLenum type, const string &filename) {
 	// Read the file
 	ifstream file(filename);
 	if (!file.is_open()) {
@@ -13,7 +14,6 @@ GLuint compileShader(GLenum type, string filename, string prepend) {
 		throw runtime_error(ss.str());
 	}
 	stringstream buffer;
-	buffer << prepend << endl;
 	buffer << file.rdbuf();
 	string bufStr = buffer.str();
 	const char* bufCStr = bufStr.c_str();
@@ -52,7 +52,7 @@ GLuint compileShader(GLenum type, string filename, string prepend) {
 
 	return shader;
 }
-GLuint linkProgram(vector<GLuint> shaders) {
+static GLuint linkProgram(const vector<GLuint> &shaders) {
 	GLuint program = glCreateProgram();
 
 	// Attach the shaders and link the program
@@ -83,5 +83,15 @@ GLuint linkProgram(vector<GLuint> shaders) {
 		throw runtime_error(ss.str());
 	}
 
+	return program;
+}
+
+GLuint buildProgram(const string &vertFile, const string &fragFile) {
+	// A failure throws and ends the app, so shaders left over from a partial build aren't cleaned up
+	GLuint vert = compileShader(GL_VERTEX_SHADER, vertFile);
+	GLuint frag = compileShader(GL_FRAGMENT_SHADER, fragFile);
+	GLuint program = linkProgram({ vert, frag });
+	glDeleteShader(vert);	// The linked program keeps what it needs
+	glDeleteShader(frag);
 	return program;
 }

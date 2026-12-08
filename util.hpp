@@ -3,9 +3,9 @@
 
 #include <glad/gl.h>
 #include <string>
-#include <vector>
 
-GLuint compileShader(GLenum type, std::string filename, std::string prepend = "");
-GLuint linkProgram(std::vector<GLuint> shaders);
+// Compile a vertex + fragment shader pair from files and link them into a program.
+// Throws with the compile or link log on failure.
+GLuint buildProgram(const std::string &vertFile, const std::string &fragFile);
 
 #endif

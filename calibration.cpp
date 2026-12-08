@@ -43,13 +43,24 @@ mat3 Calibration::homography() const {
 	return mat3(vec3(a, d, g), vec3(b, e, h), vec3(c, f, 1.0f));
 }
 
-vec2 Calibration::apply(vec2 screenUV) const {
-	vec3 p = homography() * vec3(screenUV, 1.0f);
-	return vec2(p) / p.z;
+vector<uint8_t> Calibration::kinectRegion(int w, int h) const {
+	// A pixel is inside if the inverse homography (Kinect uv -> screen uv) lands its center within the screen (0..1)
+	mat3 toScreen = inverse(homography());	// Kinect uv -> screen uv
+	vector<uint8_t> region(w * h);
+	for (int y = 0; y < h; y++) {
+		for (int x = 0; x < w; x++) {
+			vec3 p = toScreen * vec3((x + 0.5f) / w, (y + 0.5f) / h, 1.0f);
+			vec2 screenUV = vec2(p) / p.z;
+			bool in = p.z > 0.0f	// z <= 0: beyond the quad's horizon, never on screen
+				&& all(greaterThanEqual(screenUV, vec2(0.0f))) && all(lessThanEqual(screenUV, vec2(1.0f)));
+			region[y * w + x] = in ? 1 : 0;
+		}
+	}
+	return region;
 }
 
 void Calibration::nudgeCorner(int i, vec2 delta) {
-	corners[i] = apply(SCREEN_CORNERS[i] - delta);
+	corners[i] = applyHomography(homography(), SCREEN_CORNERS[i] - delta);
 }
 
 void Calibration::flipHorizontal() {
