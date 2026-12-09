@@ -2,15 +2,23 @@
 //
 //   ./build/resort_test terrain <flat|cone|ridge|crater|all> [+print]   show synthetic terrains
 //   ./build/resort_test labels                                          orientation check for the label printer
+//   ./build/resort_test flood <flat|cone|ridge|crater|all> [+print]     drainage labels from the border flood
+//   ./build/resort_test score <flat|cone|ridge|crater|all> [+print]     edge outlet candidates and window scores
+//   ./build/resort_test pq                                              min-priority queue order and tie-break
+//   ./build/resort_test grid                                            8-neighbor and perimeter ring helpers
 //
 // Each check prints PASS or FAIL; the exit code is the number of failures.
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <iostream>
+#include <random>
+#include <set>
 #include <string>
 #include <vector>
 #include "ascii_view.hpp"
+#include "resort.hpp"
 #include "synth_terrain.hpp"
 #include "terrain_grid.hpp"
 
@@ -60,20 +68,22 @@ static void showTerrain(const string &name, bool withPrint) {
 	printMiddleRow(h);
 
 	// Sanity checks on the shape sizes. Cell centers never land exactly on the box center (the grid has an
-	// even number of cells), so peaks come out slightly under their nominal height.
+	// even number of cells), so peaks come out slightly under their nominal height; NOISE allows for the
+	// +-0.5 mm surface noise on the shapes.
+	const float NOISE = 0.5f;
 	if (name == "flat")
 		check(lowAbove >= -1.0f && highAbove <= 1.0f, "flat stays within +-1 mm of base sand");
 	if (name == "cone")
-		check(highAbove > 115.0f && highAbove <= 120.0f, "cone peak is ~120 mm");
+		check(highAbove > 115.0f && highAbove <= 120.0f + NOISE, "cone peak is ~120 mm");
 	if (name == "ridge") {
 		float bottomMax = *max_element(h.begin(), h.begin() + GRID_W);
 		float topMax = *max_element(h.end() - GRID_W, h.end());
-		check(highAbove > 95.0f && highAbove <= 100.0f, "ridge crest is ~100 mm");
-		check(bottomMax == *hi && topMax == *hi, "ridge crest reaches both the bottom and top edges");
+		check(highAbove > 95.0f && highAbove <= 100.0f + NOISE, "ridge crest is ~100 mm");
+		check(*hi - bottomMax <= 2 * NOISE && *hi - topMax <= 2 * NOISE, "ridge crest reaches both the bottom and top edges");
 	}
 	if (name == "crater") {
-		check(lowAbove < -25.0f && lowAbove >= -30.0f, "crater bowl bottom is ~30 mm below base sand");
-		check(highAbove > 95.0f && highAbove <= 100.0f, "crater rim is ~100 mm");
+		check(lowAbove < -25.0f && lowAbove >= -30.0f - NOISE, "crater bowl bottom is ~30 mm below base sand");
+		check(highAbove > 95.0f && highAbove <= 100.0f + NOISE, "crater rim is ~100 mm");
 	}
 	if (withPrint) {
 		int i = int(PRINT_X_MM / CELL_W_MM), j = int(PRINT_Y_MM / CELL_H_MM);
@@ -96,6 +106,258 @@ static void showQuadrantLabels() {
 	check(label[0] == 0 && label[GRID_W * GRID_H - 1] == 3, "cell (0,0) is bottom-left (A), last cell is top-right (D)");
 }
 
+// Push shuffled heights (with duplicates) and check they pop lowest first, equal heights in push order
+static void testPriorityQueue() {
+	cout << "\n=== min-priority queue ===\n";
+
+	// For contrast: the default std::priority_queue is a max-heap, biggest value on top
+	priority_queue<float> maxHeap;
+	for (float z : { 3.0f, 1.0f, 2.0f }) maxHeap.push(z);
+	cout << "default priority_queue<float>, pushed 3 1 2, pops: ";
+	while (!maxHeap.empty()) { cout << maxHeap.top() << ' '; maxHeap.pop(); }
+	cout << "(largest first)\n";
+
+	// Several heights appear 3 times, so the tie-break has something to do. Shuffled with a fixed seed.
+	vector<float> heights = { 5, 2, 9, 2, 7, 5, 1, 9, 2, 0, 7, 5, 3, 8, 1, 4 };
+	shuffle(heights.begin(), heights.end(), mt19937(7));
+
+	MinPQ pq;
+	uint32_t nextOrder = 0;
+	cout << "pushed (z, order): ";
+	for (int k = 0; k < (int)heights.size(); k++) {
+		PQCell c{ heights[k], nextOrder++, k };
+		pq.push(c);
+		cout << '(' << c.z << ',' << c.order << ") ";
+	}
+	cout << "\npopped (z, order): ";
+
+	bool ascending = true, fifo = true;
+	PQCell prev{ -1.0f, 0, -1 };
+	for (int k = 0; !pq.empty(); k++) {
+		PQCell c = pq.top();
+		pq.pop();
+		cout << '(' << c.z << ',' << c.order << ") ";
+		if (k > 0) {
+			if (c.z < prev.z) ascending = false;
+			if (c.z == prev.z && c.order < prev.order) fifo = false;
+		}
+		prev = c;
+	}
+	cout << '\n';
+	check(ascending, "heights pop in ascending order");
+	check(fifo, "equal heights pop in push order (FIFO)");
+}
+
+static void testGridHelpers() {
+	using glm::ivec2;
+	auto idx = [](int x, int y) { return TerrainGrid::cellIndex(ivec2(x, y)); };
+	auto cellName = [](int i) {
+		ivec2 c = TerrainGrid::cellOf(i);
+		return "(" + to_string(c.x) + "," + to_string(c.y) + ")";
+	};
+
+	cout << "\n=== 8-neighbors ===\n";
+	int nb[8];
+	int nCorner = neighbors8(idx(0, 0), nb);
+	int nEdge = neighbors8(idx(5, 0), nb);
+	int nInterior = neighbors8(idx(80, 64), nb);
+	cout << "corner (0,0): " << nCorner << ", bottom edge (5,0): " << nEdge << ", interior (80,64): " << nInterior << '\n';
+	check(nCorner == 3 && nEdge == 5 && nInterior == 8, "corner 3, edge 5, interior 8 neighbors");
+
+	cout << "\n=== perimeter ring ===\n";
+	const vector<int> ring = perimeterRing();
+	const int expected = 2 * (GRID_W + GRID_H) - 4;
+	auto onBorder = [](ivec2 c) { return c.x == 0 || c.x == GRID_W - 1 || c.y == 0 || c.y == GRID_H - 1; };
+	auto isCorner = [](ivec2 c) { return (c.x == 0 || c.x == GRID_W - 1) && (c.y == 0 || c.y == GRID_H - 1); };
+
+	cout << "size " << ring.size() << " (expected " << expected << ")\n";
+	cout << "corners at ring index:";
+	for (int k = 0; k < (int)ring.size(); k++)
+		if (isCorner(TerrainGrid::cellOf(ring[k]))) cout << "  " << k << ' ' << cellName(ring[k]);
+	cout << "\nfirst three: " << cellName(ring[0]) << ' ' << cellName(ring[1]) << ' ' << cellName(ring[2])
+		 << "   last: " << cellName(ring.back()) << '\n';
+
+	// Every entry is a border cell, none repeats, and each one touches the next (wrapping at the end)
+	set<int> unique(ring.begin(), ring.end());
+	bool allBorder = true, allAdjacent = true;
+	for (int k = 0; k < (int)ring.size(); k++) {
+		ivec2 c = TerrainGrid::cellOf(ring[k]);
+		ivec2 next = TerrainGrid::cellOf(ring[(k + 1) % ring.size()]);
+		ivec2 step = glm::abs(next - c);
+		if (!onBorder(c)) allBorder = false;
+		if (glm::max(step.x, step.y) != 1) allAdjacent = false;	// Neighbors differ by at most 1 in x and y
+	}
+	check((int)ring.size() == expected, "ring has 2*(W+H)-4 = " + to_string(expected) + " cells");
+	check((int)unique.size() == expected, "every ring cell is unique (each corner listed once)");
+	check(allBorder, "every ring cell is on the border");
+	check(allAdjacent, "consecutive ring cells are neighbors, including last -> first");
+	check(ring[1] == idx(0, 1), "clockwise: second cell is (0,1), going up the left side");
+}
+
+// Which side of the box ring cell b is on, as a letter. Matches perimeterRing()'s order:
+// left side (both left corners), top (incl. top-right corner), right (incl. bottom-right), bottom.
+static char ringSide(int b) {
+	if (b < GRID_H) return 'L';
+	if (b < GRID_H + GRID_W - 1) return 'T';
+	if (b < 2 * GRID_H + GRID_W - 2) return 'R';
+	return 'B';
+}
+
+static void testFlood(const string &name, bool withPrint) {
+	vector<float> h;
+	if (!synth::byName(name, h)) {
+		cout << "unknown terrain '" << name << "'\n";
+		failures++;
+		return;
+	}
+	if (withPrint) synth::addFingerprint(h, PRINT_X_MM, PRINT_Y_MM);
+
+	const vector<int> label = floodFromBorder(h);
+	const vector<int> again = floodFromBorder(h);
+
+	printf("\n=== flood: %s%s ===  (letter = side of the box each cell drains out of)\n", name.c_str(),
+		   withPrint ? " + fingerprint" : "");
+	ascii::printLabels(label, GRID_W, GRID_H, [](int b) { return b < 0 ? '?' : ringSide(b); });
+
+	int perSide[4] = { 0, 0, 0, 0 }, unlabeled = 0;
+	for (int b : label) {
+		if (b < 0) { unlabeled++; continue; }
+		perSide[string("LTRB").find(ringSide(b))]++;
+	}
+	printf("cells per side: L %d  T %d  R %d  B %d\n", perSide[0], perSide[1], perSide[2], perSide[3]);
+	check(unlabeled == 0, "every cell has a label");
+	check(label == again, "running the flood twice gives an identical label array");
+
+	using glm::ivec2;
+	auto sideAt = [&](int i, int j) { return ringSide(label[TerrainGrid::cellIndex(ivec2(i, j))]); };
+
+	if (name == "cone") {
+		// Grow a square around the peak until it contains all four sides: that's how far from the peak
+		// the four drainage regions meet. On a cone they should meet at the tip. Water runs to one of the
+		// 8 neighbors, so region borders are staircases and the meeting point is blurred by a few cells.
+		const int peak = int(max_element(h.begin(), h.end()) - h.begin());
+		const ivec2 p = TerrainGrid::cellOf(peak);
+		int r = 0;
+		for (; r < GRID_H; r++) {
+			set<char> sides;
+			for (int j = max(0, p.y - r); j <= min(GRID_H - 1, p.y + r); j++)
+				for (int i = max(0, p.x - r); i <= min(GRID_W - 1, p.x + r); i++)
+					sides.insert(sideAt(i, j));
+			if (sides.size() == 4) break;
+		}
+		printf("peak at cell (%d,%d); all four sides appear within %d cells (%.0f mm) of it\n", p.x, p.y, r, r * CELL_W_MM);
+		check(r <= 5, "cone: the four drainage regions meet at the peak (within 5 cells, ~24 mm)");
+	}
+	if (name == "ridge") {
+		// The crest is the box's center line, between cells 79 and 80. Water on a flank runs down to the
+		// flat apron at its foot, and the apron (flat, so its noise decides) may carry it to the left/right edge
+		// or along to the top/bottom edge. Either way it must leave the box on its own side of the crest:
+		// no ridge cell may have an outlet on the far side. Cells within a cell of the crest may go either way.
+		const int crestLeft = GRID_W / 2 - 1, crestRight = GRID_W / 2;
+		const vector<int> ring = perimeterRing();
+		int ridgeCells = 0, crossed = 0;
+		for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
+			if (h[idx] < TERRAIN_BASE_MM + 5.0f) continue;		// Only cells on the ridge itself
+			const int x = TerrainGrid::cellOf(idx).x;
+			if (x >= crestLeft && x <= crestRight) continue;	// On the crest: either side is fine
+			const int outletX = TerrainGrid::cellOf(ring[label[idx]]).x;
+			ridgeCells++;
+			const bool leftCellOutletRight = x < crestLeft && outletX > crestRight;
+			const bool rightCellOutletLeft = x > crestRight && outletX < crestLeft;
+			if (leftCellOutletRight || rightCellOutletLeft) crossed++;
+		}
+		printf("%d ridge cells off the crest; %d of them drain out on the far side of the crest\n", ridgeCells, crossed);
+		check(ridgeCells > 0 && crossed == 0, "ridge: the divide runs along the crest (no cell drains across it)");
+	}
+	if (name == "crater") {
+		// Cells well inside the rim (crest at 130 mm) are in the bowl. The bowl fills like a lake and spills
+		// over its rim. This rim is level to within the flood tolerance all the way round, so the lake spills
+		// at many points and its cells split among many outlets; that's fine, as bowls never become bases.
+		// What must hold: every bowl cell drains out somewhere (the crater only checks nothing breaks).
+		const float BOWL_RADIUS_MM = 100.0f;
+		set<int> bowlLabels;
+		for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
+			ivec2 c = TerrainGrid::cellOf(idx);
+			float dx = (c.x + 0.5f) * CELL_W_MM - 0.5f * PROJ_WIDTH_MM, dy = (c.y + 0.5f) * CELL_H_MM - 0.5f * PROJ_HEIGHT_MM;
+			if (hypot(dx, dy) < BOWL_RADIUS_MM) bowlLabels.insert(label[idx]);
+		}
+		const int b = *bowlLabels.begin();
+		const ivec2 outlet = TerrainGrid::cellOf(perimeterRing()[b]);
+		printf("bowl cells carry %zu label(s); first: ring cell %d = cell (%d,%d) on side %c\n",
+			   bowlLabels.size(), b, outlet.x, outlet.y, ringSide(b));
+		check(b >= 0, "crater: every bowl cell drains out over the box edge");
+	}
+}
+
+// Score of every window center along the ring, one line per side, one character per 4 ring cells,
+// shaded relative to the best score: shows where along the border the sand drains out
+static void printScoreProfile(const vector<float> &score) {
+	const string shades = " .:-=+*#%@";
+	const float best = *max_element(score.begin(), score.end());
+	const int sideStart[5] = { 0, GRID_H, GRID_H + GRID_W - 1, 2 * GRID_H + GRID_W - 2, (int)score.size() };
+	const char *sideName[4] = { "L (bottom->top)", "T (left->right)", "R (top->bottom)", "B (right->left)" };
+	printf("window score along the ring (shade relative to the best, %.0f cm^3):\n", best);
+	for (int s = 0; s < 4; s++) {
+		string line;
+		for (int c = sideStart[s]; c < sideStart[s + 1]; c += 4) {
+			float top = 0.0f;
+			for (int k = c; k < min(c + 4, sideStart[s + 1]); k++) top = max(top, score[k]);
+			int level = best > 0.0f ? int(top / best * (shades.size() - 1) + 0.5f) : 0;
+			line += shades[level];
+		}
+		printf("  %-16s |%s|\n", sideName[s], line.c_str());
+	}
+}
+
+static void testScore(const string &name, bool withPrint) {
+	vector<float> h;
+	if (!synth::byName(name, h)) {
+		cout << "unknown terrain '" << name << "'\n";
+		failures++;
+		return;
+	}
+	if (withPrint) synth::addFingerprint(h, PRINT_X_MM, PRINT_Y_MM);
+
+	const vector<int> label = floodFromBorder(h);
+	const vector<int> ring = perimeterRing();
+	const vector<OutletCandidate> cand = scoreOutlets(h, label);
+
+	printf("\n=== outlet scores: %s%s ===\n", name.c_str(), withPrint ? " + fingerprint" : "");
+	printScoreProfile(windowScores(h, label));
+	for (int k = 0; k < (int)cand.size(); k++) {
+		const OutletCandidate &c = cand[k];
+		const glm::ivec2 o = TerrainGrid::cellOf(c.outletIdx);
+		const int ringIdx = int(find(ring.begin(), ring.end(), c.outletIdx) - ring.begin());
+		printf("candidate %d: %8.1f cm^3   outlet cell (%3d,%3d) side %c, %.1f mm above base   window ring %d..%d\n",
+			   k + 1, c.scoreCm3, o.x, o.y, ringSide(ringIdx), h[c.outletIdx] - TERRAIN_BASE_MM, c.windowStart, c.windowEnd);
+	}
+	printf("second / first = %.2f\n", cand[1].scoreCm3 / cand[0].scoreCm3);
+
+	// Same input, same candidates: the base must not jump between rebuilds of an unchanged sandbox
+	const vector<OutletCandidate> again = scoreOutlets(h, floodFromBorder(h));
+	check(again[0].outletIdx == cand[0].outletIdx && again[1].outletIdx == cand[1].outletIdx &&
+		  again[0].scoreCm3 == cand[0].scoreCm3 && again[1].scoreCm3 == cand[1].scoreCm3,
+		  "rerunning gives the same candidates and scores");
+
+	const glm::ivec2 o1 = TerrainGrid::cellOf(cand[0].outletIdx), o2 = TerrainGrid::cellOf(cand[1].outletIdx);
+	if (name == "flat") {
+		// Only noise stands above the outlets: ~1 mm over ~2000 cells is tens of cm^3, against ~1200 for the cone
+		check(cand[0].scoreCm3 < 100.0f, "flat: every score is near 0 (best under 100 cm^3)");
+	}
+	if (name == "cone") {
+		// A centered pile drains about equally to the top and bottom edges (the long sides), so both
+		// candidates are strong and sit on opposite edges. Base 2 for a central pile is expected (Step 5).
+		const bool opposite = (o1.y == 0 && o2.y == GRID_H - 1) || (o1.y == GRID_H - 1 && o2.y == 0);
+		check(opposite && cand[0].scoreCm3 > 1000.0f, "cone: strong candidates on the top and bottom edges");
+	}
+	if (name == "ridge") {
+		// One candidate on each side of the crest (between cells 79 and 80), both strong
+		const bool split = (o1.x < GRID_W / 2 - 1 && o2.x > GRID_W / 2) || (o2.x < GRID_W / 2 - 1 && o1.x > GRID_W / 2);
+		check(split && cand[1].scoreCm3 >= 0.5f * cand[0].scoreCm3,
+			  "ridge: two strong candidates, one on each side of the crest");
+	}
+}
+
 int main(int argc, char **argv) {
 	const string cmd = argc > 1 ? argv[1] : "";
 	if (cmd == "terrain" && argc > 2) {
@@ -105,11 +367,29 @@ int main(int argc, char **argv) {
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) showTerrain(name, withPrint);
 		else
 			showTerrain(which, withPrint);
+	} else if (cmd == "flood" && argc > 2) {
+		const string which = argv[2];
+		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		if (which == "all")
+			for (const char *name : { "flat", "cone", "ridge", "crater" }) testFlood(name, withPrint);
+		else
+			testFlood(which, withPrint);
+	} else if (cmd == "score" && argc > 2) {
+		const string which = argv[2];
+		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		if (which == "all")
+			for (const char *name : { "flat", "cone", "ridge", "crater" }) testScore(name, withPrint);
+		else
+			testScore(which, withPrint);
 	} else if (cmd == "labels") {
 		showQuadrantLabels();
+	} else if (cmd == "pq") {
+		testPriorityQueue();
+	} else if (cmd == "grid") {
+		testGridHelpers();
 	} else {
-		cout << "usage: resort_test terrain <flat|cone|ridge|crater|all> [+print]\n"
-				"       resort_test labels\n";
+		cout << "usage: resort_test terrain|flood|score <flat|cone|ridge|crater|all> [+print]\n"
+				"       resort_test labels | pq | grid\n";
 		return 1;
 	}
 	cout << '\n' << (failures ? to_string(failures) + " check(s) FAILED" : "all checks passed") << '\n';

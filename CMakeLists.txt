@@ -47,7 +47,8 @@ target_compile_definitions(SandSlope PRIVATE
 add_executable(resort_test
     tests/resort_test.cpp
     tests/synth_terrain.cpp
-    tests/ascii_view.cpp)
+    tests/ascii_view.cpp
+    src/resort.cpp)
 target_include_directories(resort_test PRIVATE src)
 target_link_libraries(resort_test PRIVATE glm::glm)
 

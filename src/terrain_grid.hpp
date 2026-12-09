@@ -24,6 +24,11 @@ public:
 	// Screen uv of the center of cell (i, j)
 	static glm::vec2 cellCenterUV(int i, int j);
 
+	// Row-major layout shared by every per-cell array (heights, labels, ...): index <-> cell (i, j)
+	static int cellIndex(glm::ivec2 c) { return c.y * GRID_W + c.x; }
+	static glm::ivec2 cellOf(int idx) { return glm::ivec2(idx % GRID_W, idx / GRID_W); }
+	static bool inGrid(glm::ivec2 c) { return c.x >= 0 && c.x < GRID_W && c.y >= 0 && c.y < GRID_H; }
+
 	// Resample the grid from the terrain's stable heights. screenToKinect = Calibration::homography().
 	void rebuild(const Terrain &terrain, const glm::mat3 &screenToKinect);
 	// Force the next rebuild check to pass (e.g. after the calibration changed, which doesn't bump the terrain version)
