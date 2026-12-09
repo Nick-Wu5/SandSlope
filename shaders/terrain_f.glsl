@@ -7,6 +7,9 @@ uniform int viewmode;		// 0 = color camera, 1 = height map
 uniform vec2 heightRange;	// Heights (mm) mapped to the bottom .. top of the color ramp
 uniform float contourSpacing;	// Height between contour lines (mm)
 uniform int showContours;	// 1 = draw contour lines, 0 = elevation colors only
+uniform int plainColor;		// 1 = one flat gray instead of the elevation ramp (under debug views), 0 = ramp
+
+const vec3 PLAIN_COLOR = vec3(0.45);	// Mid gray: light enough that tints drawn over it stay readable
 
 out vec3 outCol;	// Final pixel color
 
@@ -90,7 +93,7 @@ vec3 heightColor(float h, float f, float fw, float fM, float fwM) {
 
 	// Check isnan before any clamp: clamp(NaN) is undefined in GLSL
 	float t = (h - heightRange.x) / (heightRange.y - heightRange.x);	// Inverse lerp: mm -> 0..1
-	vec3 col = elevationColor(t);
+	vec3 col = plainColor == 1 ? PLAIN_COLOR : elevationColor(t);
 
 	// Skip lines where the derivative is unusable (next to a hole, or perfectly flat)
 	if (showContours == 1 && !isnan(fw) && fw > 1e-6) {

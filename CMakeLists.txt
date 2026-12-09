@@ -32,6 +32,7 @@ add_executable(SandSlope
     src/terrain.cpp
     src/calibration.cpp
     src/terrain_grid.cpp
+    src/resort.cpp
     src/overlay.cpp)
 target_include_directories(SandSlope PRIVATE src)
 target_link_libraries(SandSlope PRIVATE

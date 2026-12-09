@@ -3,14 +3,18 @@
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <chrono>
+#include <iomanip>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <vector>
 #include "util.hpp"
 #include "kinect.hpp"
 #include "terrain.hpp"
 #include "calibration.hpp"
 #include "terrain_grid.hpp"
+#include "resort.hpp"
 #include "overlay.hpp"
 
 using namespace std;
@@ -23,6 +27,7 @@ GLuint uniViewmode;		        // Viewmode location in terrain shader
 GLuint uniHeightRange;	        // Height display range location in terrain shader
 GLuint uniContourSpacing;	    // Contour spacing location in terrain shader
 GLuint uniShowContours;			// Contour on/off flag location in terrain shader
+GLuint uniPlainColor;			// Plain-gray (no elevation colors) flag location in terrain shader
 GLuint terrainVao;				// Terrain quad vertex array object
 GLuint terrainVbuf;				// Terrain quad vertex buffer
 GLsizei terrainVcount;			// Terrain quad vertex count
@@ -39,10 +44,12 @@ const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPA
 bool showContours = true;				// Draw contour lines on the height map; toggle with L
 bool showRawHeights = false;			// Debug: render the unfiltered height map instead of the stable one; toggle with D
 
-// Terrain grid (screen-space heights) and the overlay pass drawn on top of the terrain
+// Terrain grid (screen-space heights), the resort analysis built from it, and the overlay pass drawn on top
 TerrainGrid terrainGrid;
+shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on each rebuild (null until the first)
 Overlay overlay;
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
+bool showBaseDebug = false;				// Debug: drainage tint, base regions and outlets; toggle with B
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -86,9 +93,12 @@ void render();
 bool kinectGetColor();
 void startSnapshot();
 void updateTerrain();
+void rebuildAnalysis();
 void updateTerrainRegion();
 void addDebugMarkers();
+void addBaseDebug();
 void logGridSize();
+void logResort(double buildMs);
 
 int main() {
 	if (!glfwInit()) {
@@ -213,6 +223,7 @@ void initOpenGL() {
 	uniHeightRange = glGetUniformLocation(terrainShader, "heightRange");
 	uniContourSpacing = glGetUniformLocation(terrainShader, "contourSpacing");
 	uniShowContours = glGetUniformLocation(terrainShader, "showContours");
+	uniPlainColor = glGetUniformLocation(terrainShader, "plainColor");
 
 	// Bind texture image unit
 	glUseProgram(terrainShader);
@@ -348,6 +359,7 @@ void render() {
 	glUniform2f(uniHeightRange, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);	// Deepest dig .. tallest pile (base sand lands mid-ramp)
 	glUniform1f(uniContourSpacing, contourSpacing);
 	glUniform1i(uniShowContours, showContours ? 1 : 0);
+	glUniform1i(uniPlainColor, showBaseDebug ? 1 : 0);	// Elevation colors would compete with the base tint
 
 	// Draw the textured quad
 	glDrawArrays(GL_TRIANGLES, 0, terrainVcount);
@@ -361,7 +373,8 @@ void render() {
 	overlay.clear();
 	if (calibrating)	// Marker on the selected corner (not drawn while blanking: render returned above)
 		overlay.addDot(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
-	if (showDebugMarkers) addDebugMarkers();
+	if (showBaseDebug) addBaseDebug();
+	if (showDebugMarkers) addDebugMarkers();	// After the base tint, so the markers stay on top
 	overlay.draw();
 }
 
@@ -391,11 +404,79 @@ void updateTerrain() {
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, KINECT_WIDTH, KINECT_HEIGHT, GL_RED, GL_FLOAT, heights.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	// Resample the terrain grid once the sand has settled into a new shape (hands out, version changed).
-	// The resort analysis (bases, runs, lifts) will run inside this same check, so the grid is always
-	// the exact data its results came from.
+	// Rebuild only once the sand has settled into a new shape (hands out, version changed), not every frame:
+	// the analysis can only change when the sand does, and mid-dig shapes aren't worth analyzing
 	if (terrain.version() != terrainGrid.builtVersion() && terrain.isCalm(glfwGetTime()))
-		terrainGrid.rebuild(terrain, calib.homography());
+		rebuildAnalysis();
+}
+
+void rebuildAnalysis() {
+	// The one place the terrain grid and the resort analysis are rebuilt, always together, so the
+	// analysis describes exactly the grid it was built from
+	terrainGrid.rebuild(terrain, calib.homography());
+	auto start = chrono::steady_clock::now();
+	resort = buildResortAnalysis(terrainGrid, resort);	// New result swapped in whole; the old one goes to the hysteresis
+	logResort(chrono::duration<double, milli>(chrono::steady_clock::now() - start).count());
+}
+
+void logResort(double buildMs) {
+	// e.g. "Resort analysis (terrain version 12, 3.1 ms): candidates 1197 cm^3 at (99,0), 1165 cm^3 at (61,127);
+	//       base 2 ratio 0.97 -> 2 base(s)"
+	const vector<OutletCandidate> &cand = resort->debug.candidates;
+	ostringstream line;		// Own stream, so the number formatting doesn't stick to cerr
+	line << fixed << setprecision(1) << "Resort analysis (terrain version " << resort->version << ", "
+		 << buildMs << " ms): candidates";
+	for (const OutletCandidate &c : cand) {
+		ivec2 o = TerrainGrid::cellOf(c.outletIdx);
+		line << setprecision(0) << " " << c.scoreCm3 << " cm^3 at (" << o.x << "," << o.y << ")";
+	}
+	line << setprecision(2) << "; base 2 ratio " << (cand[0].scoreCm3 > 0.0f ? cand[1].scoreCm3 / cand[0].scoreCm3 : 0.0f)
+		 << " -> " << resort->bases.size() << " base(s)";
+	if (resort->bases.empty()) line << setprecision(0) << " (best is under " << kMinBaseScoreCm3 << " cm^3)";
+	cerr << line.str() << endl;
+}
+
+void addBaseDebug() {
+	// Debug view for the base areas: every cell tinted by the base its sand drains to (gray = neither),
+	// each base's region in a stronger tint, and a dot on each outlet. The tint is one color per terrain
+	// grid cell, drawn as the overlay's image layer: rebuilt and uploaded only when the analysis changes,
+	// then drawn each frame as a single full-frame square.
+	if (!resort) return;
+	const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
+	const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);
+	const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
+	const float REGION_ALPHA = 0.75f;	// Cells in a base's region
+	const float OUTLET_RADIUS_MM = 9.0f, OUTLET_RIM_MM = 12.0f;
+	const vector<Base> &bases = resort->bases;
+
+	// Holding the result it was built from (not just its address) keeps that result alive, so a later
+	// result can't land at the same address and be mistaken for it
+	static shared_ptr<const ResortAnalysis> imageFrom;
+	if (imageFrom != resort) {
+		const vector<OutletCandidate> &cand = resort->debug.candidates;	// cand[k] has base k's window
+		vector<int> regionOf(GRID_W * GRID_H, -1);
+		for (int k = 0; k < (int)bases.size(); k++)
+			for (int idx : bases[k].cells) regionOf[idx] = k;
+
+		vector<u8vec4> image(GRID_W * GRID_H);		// One pixel per cell, same layout as the grid
+		for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
+			vec4 color = NEITHER_COLOR;
+			for (int k = 0; k < (int)bases.size(); k++)
+				if (inRingWindow(resort->debug.label[idx], cand[k].windowStart, cand[k].windowEnd))
+					color = vec4(BASE_RGB[k], DRAIN_ALPHA);
+			if (regionOf[idx] >= 0) color = vec4(BASE_RGB[regionOf[idx]], REGION_ALPHA);
+			image[idx] = u8vec4(round(color * 255.0f));
+		}
+		overlay.setImage(image, GRID_W, GRID_H);
+		imageFrom = resort;
+	}
+	overlay.addImage();
+
+	for (int k = 0; k < (int)bases.size(); k++) {
+		ivec2 o = TerrainGrid::cellOf(bases[k].outletIdx);
+		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RIM_MM, vec4(1.0f));			// White rim
+		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RADIUS_MM, vec4(BASE_RGB[k], 1.0f));
+	}
 }
 
 void logGridSize() {
@@ -536,6 +617,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 	case GLFW_KEY_D:	// Debug: compare raw and stable height maps
 		showRawHeights = !showRawHeights;
 		cerr << "Showing " << (showRawHeights ? "raw" : "stable") << " heights" << endl;
+		break;
+	case GLFW_KEY_B:	// Debug: base areas (drainage tint, base regions, outlets)
+		showBaseDebug = !showBaseDebug;
+		cerr << "Base debug view " << (showBaseDebug ? "on" : "off") << endl;
 		break;
 	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell)
 		showDebugMarkers = !showDebugMarkers;

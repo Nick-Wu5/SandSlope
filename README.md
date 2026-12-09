@@ -88,5 +88,6 @@ To check both settings, press **G** outside calibration mode:
 | L     | Toggle contour lines                   |
 | D     | Toggle raw / stable height map (debug) |
 | G     | Toggle terrain grid markers (debug)    |
+| B     | Toggle base areas view (debug)         |
 | C     | Toggle calibration mode                |
 | Esc   | Quit                                   |
