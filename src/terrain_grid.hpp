@@ -28,6 +28,8 @@ public:
 	static int cellIndex(glm::ivec2 c) { return c.y * GRID_W + c.x; }
 	static glm::ivec2 cellOf(int idx) { return glm::ivec2(idx % GRID_W, idx / GRID_W); }
 	static bool inGrid(glm::ivec2 c) { return c.x >= 0 && c.x < GRID_W && c.y >= 0 && c.y < GRID_H; }
+	// Center of cell c in mm on the sand, from the bottom-left corner of the box (for real distances)
+	static glm::vec2 cellCenterMM(glm::ivec2 c) { return (glm::vec2(c) + 0.5f) * glm::vec2(CELL_W_MM, CELL_H_MM); }
 
 	// Resample the grid from the terrain's stable heights. screenToKinect = Calibration::homography().
 	void rebuild(const Terrain &terrain, const glm::mat3 &screenToKinect);
@@ -39,6 +41,7 @@ public:
 
 	// Height (mm) of cell (i, j); only valid once the first rebuild has run (see empty())
 	float at(int i, int j) const { return grid[j * GRID_W + i]; }
+	const std::vector<float> &heights() const { return grid; }	// All heights, row-major (see cellIndex)
 	glm::ivec2 highestCell() const { return peak; }	// Cell with the greatest height (found at rebuild)
 
 private:

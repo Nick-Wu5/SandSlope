@@ -4,6 +4,9 @@
 //   ./build/resort_test labels                                          orientation check for the label printer
 //   ./build/resort_test flood <flat|cone|ridge|crater|all> [+print]     drainage labels from the border flood
 //   ./build/resort_test score <flat|cone|ridge|crater|all> [+print]     edge outlet candidates and window scores
+//   ./build/resort_test bases                                           choosing bases, hysteresis, result swap
+//   ./build/resort_test region <flat|cone|ridge|crater|all> [+print]    base regions (aprons at the outlets)
+//   ./build/resort_test slope                                           slope helper on known flank angles
 //   ./build/resort_test pq                                              min-priority queue order and tie-break
 //   ./build/resort_test grid                                            8-neighbor and perimeter ring helpers
 //
@@ -13,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <iostream>
+#include <memory>
 #include <random>
 #include <set>
 #include <string>
@@ -358,6 +362,199 @@ static void testScore(const string &name, bool withPrint) {
 	}
 }
 
+// Base choice: the hysteresis rule on its own, the "same base" match, each terrain, and the result swap
+static void testBases() {
+	cout << "\n=== keepBase2 (score1 = 100) ===\n";
+	struct Row { float score2; bool wasPresent; bool expected; };
+	for (Row r : { Row{ 50, false, true }, Row{ 35, false, false }, Row{ 35, true, true }, Row{ 20, true, false } }) {
+		bool got = keepBase2(100.0f, r.score2, r.wasPresent);
+		check(got == r.expected, "score2 " + to_string(int(r.score2)) + ", wasPresent " + (r.wasPresent ? "true " : "false") +
+								 " -> " + (got ? "true" : "false"));
+	}
+
+	cout << "\n=== hadBaseNear (match radius " << kBaseMatchRadiusMm << " mm) ===\n";
+	auto cell = [](int x, int y) { return TerrainGrid::cellIndex(glm::ivec2(x, y)); };
+	ResortAnalysis prev;
+	prev.bases.push_back({ cell(0, 64), 500.0f, {} });
+	check(!hadBaseNear(nullptr, cell(0, 64)), "no previous result: nothing was there");
+	check(hadBaseNear(&prev, cell(0, 70)), "6 cells (28 mm) from last rebuild's base: same base");
+	check(!hadBaseNear(&prev, cell(0, 80)), "16 cells (75 mm) from last rebuild's base: a new one");
+
+	// Build a terrain's result from scratch (no previous result) and describe its bases
+	const vector<int> ring = perimeterRing();
+	auto build = [&](const string &name, bool withPrint) {
+		vector<float> h;
+		synth::byName(name, h);
+		if (withPrint) {
+			// One print on the east face (drains right, away from both bases) and one on the south face,
+			// which drains into base 1's window, so the print really lands in sand that gets scored
+			synth::addFingerprint(h, PRINT_X_MM, PRINT_Y_MM);
+			synth::addFingerprint(h, 0.5f * PROJ_WIDTH_MM, 0.5f * PROJ_HEIGHT_MM - 100.0f);
+		}
+		auto result = buildResortAnalysis(h, 0, nullptr);
+		printf("\n=== bases: %s%s ===  %zu base(s)\n", name.c_str(), withPrint ? " + 2 fingerprints" : "", result->bases.size());
+		for (size_t k = 0; k < result->bases.size(); k++) {
+			const Base &b = result->bases[k];
+			const glm::ivec2 o = TerrainGrid::cellOf(b.outletIdx);
+			const int ringIdx = int(find(ring.begin(), ring.end(), b.outletIdx) - ring.begin());
+			printf("  base %zu: outlet (%3d,%3d) side %c, %7.1f cm^3", k + 1, o.x, o.y, ringSide(ringIdx), b.scoreCm3);
+			if (k == 1) printf("   (%.0f%% of base 1)", 100.0f * b.scoreCm3 / result->bases[0].scoreCm3);
+			printf("\n");
+		}
+		return result;
+	};
+	auto onBorder = [](int idx) { glm::ivec2 c = TerrainGrid::cellOf(idx); return c.x == 0 || c.y == 0 || c.x == GRID_W - 1 || c.y == GRID_H - 1; };
+
+	auto flat = build("flat", false);
+	check(flat->bases.empty(), "flat: no bases");
+
+	auto cone = build("cone", false);
+	check(!cone->bases.empty() && cone->bases.size() <= 2 && onBorder(cone->bases[0].outletIdx),
+		  "cone: 1-2 bases, on edges (a central pile may get one on each long side)");
+
+	auto ridge = build("ridge", false);
+	bool split = ridge->bases.size() == 2;
+	if (split) {
+		int x1 = TerrainGrid::cellOf(ridge->bases[0].outletIdx).x, x2 = TerrainGrid::cellOf(ridge->bases[1].outletIdx).x;
+		split = (x1 < GRID_W / 2 - 1 && x2 > GRID_W / 2) || (x2 < GRID_W / 2 - 1 && x1 > GRID_W / 2);
+	}
+	check(split, "ridge: 2 bases, on opposite sides of the crest");
+
+	auto printed = build("cone", true);
+	bool same = printed->bases.size() == cone->bases.size();
+	for (size_t k = 0; same && k < cone->bases.size(); k++)
+		same = printed->bases[k].outletIdx == cone->bases[k].outletIdx &&
+			   fabs(printed->bases[k].scoreCm3 - cone->bases[k].scoreCm3) <= 0.02f * cone->bases[k].scoreCm3;
+	check(same, "cone + fingerprint: same outlet cells as the cone, scores within 2%");
+
+	auto crater = build("crater", false);
+	bool edgesOnly = !crater->bases.empty() && crater->bases.size() <= 2;
+	for (const Base &b : crater->bases) edgesOnly = edgesOnly && onBorder(b.outletIdx);
+	check(edgesOnly, "crater: 1-2 bases, all on edges (none inside the bowl)");
+
+	cout << "\n=== result swap ===\n";
+	// The holder replaces its pointer in one assignment; a reader holding the old result keeps it alive
+	vector<float> h;
+	synth::byName("ridge", h);
+	shared_ptr<const ResortAnalysis> current = buildResortAnalysis(h, 1, nullptr);
+	shared_ptr<const ResortAnalysis> reader = current;			// e.g. a skier still on the old runs
+	current = buildResortAnalysis(h, 2, current);				// Rebuild with the previous result
+	check(reader->version == 1 && current->version == 2, "old result still readable after the swap");
+	bool sameBases = reader->bases.size() == current->bases.size();
+	for (size_t k = 0; sameBases && k < reader->bases.size(); k++)
+		sameBases = reader->bases[k].outletIdx == current->bases[k].outletIdx;
+	check(sameBases, "rebuilding unchanged sand gives the same bases");
+}
+
+// The slope helper against the synthetic shapes' known flank angles
+static void testSlope() {
+	cout << "\n=== slope ===\n";
+	auto cellAt = [](float xMM, float yMM) { return TerrainGrid::cellIndex(glm::ivec2(int(xMM / CELL_W_MM), int(yMM / CELL_H_MM))); };
+	const float cx = 0.5f * PROJ_WIDTH_MM, cy = 0.5f * PROJ_HEIGHT_MM;
+	const float PI = 3.14159265f;
+	vector<float> h;
+
+	synth::byName("cone", h);
+	const float coneDeg = slopeDeg(h, cellAt(cx + 100.0f, cy));		// Halfway down the east flank
+	printf("cone flank:  %5.1f deg  (shape: atan(120/200) = %.1f)\n", coneDeg, atan(120.0f / 200.0f) * 180.0f / PI);
+	check(fabs(coneDeg - 31.0f) < 2.0f, "cone flank slope ~31 degrees");
+
+	synth::byName("ridge", h);
+	const float ridgeDeg = slopeDeg(h, cellAt(cx - 75.0f, cy));		// Halfway down the west flank
+	const glm::vec2 g = heightGradient(h, cellAt(cx - 75.0f, cy));
+	printf("ridge flank: %5.1f deg  (shape: atan(100/150) = %.1f), gradient (%.2f, %.2f)\n", ridgeDeg,
+		   atan(100.0f / 150.0f) * 180.0f / PI, g.x, g.y);
+	check(fabs(ridgeDeg - 33.7f) < 2.0f, "ridge flank slope ~34 degrees");
+	check(g.x > 0.6f && fabs(g.y) < 0.1f, "west flank gradient points east (uphill, toward the crest)");
+
+	// On flat sand the slope is pure noise: how steep does noise alone look?
+	for (const char *name : { "flat", "cone" }) {
+		synth::byName(name, h);
+		float sum = 0.0f, worst = 0.0f;
+		int n = 0;
+		for (int j = 0; j < 10; j++)		// Bottom strip of the box: flat in both terrains
+			for (int i = 0; i < GRID_W; i++) {
+				float s = slopeDeg(h, TerrainGrid::cellIndex(glm::ivec2(i, j)));
+				sum += s; worst = max(worst, s); n++;
+			}
+		printf("%-5s base sand (noise %s): mean %.1f deg, worst %.1f deg\n", name,
+			   string(name) == "flat" ? "+-1 mm" : "+-0.5 mm", sum / n, worst);
+	}
+}
+
+// Base regions: the full box with regions marked, a full-resolution close-up of each base, and checks
+static void testRegion(const string &name, bool withPrint) {
+	vector<float> h;
+	if (!synth::byName(name, h)) {
+		cout << "unknown terrain '" << name << "'\n";
+		failures++;
+		return;
+	}
+	if (withPrint) synth::addFingerprint(h, PRINT_X_MM, PRINT_Y_MM);
+	auto result = buildResortAnalysis(h, 0, nullptr);
+	const vector<int> &label = result->debug.label;
+	const vector<OutletCandidate> cand = scoreOutlets(h, label);	// For each base's window
+
+	printf("\n=== base regions: %s%s ===  %zu base(s); region cells shown as the base number\n", name.c_str(),
+		   withPrint ? " + fingerprint" : "", result->bases.size());
+	vector<int> code(h.size(), 0);		// 0 = no base, k = in base k's region
+	for (size_t k = 0; k < result->bases.size(); k++)
+		for (int idx : result->bases[k].cells) code[idx] = int(k) + 1;
+	const string shades = " .:-=+*#%@";
+	vector<int> show(h.size());			// Base number, or (negative) the height shade underneath
+	for (size_t idx = 0; idx < h.size(); idx++) {
+		int level = int((h[idx] - (TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM)) / (TERRAIN_MAX_HEIGHT_MM - TERRAIN_BASE_MM + TERRAIN_DIG_DEPTH_MM) * 10);
+		show[idx] = code[idx] ? code[idx] : -1 - clamp(level, 0, 9);
+	}
+	ascii::printLabels(show, GRID_W, GRID_H, [&](int v) { return v > 0 ? char('0' + v) : shades[-1 - v]; });
+
+	for (size_t k = 0; k < result->bases.size(); k++) {
+		const Base &b = result->bases[k];
+		const OutletCandidate &c = cand[0].outletIdx == b.outletIdx ? cand[0] : cand[1];
+		const glm::ivec2 o = TerrainGrid::cellOf(b.outletIdx);
+		const glm::vec2 oMM = TerrainGrid::cellCenterMM(o);
+
+		// Close-up, one character per cell, top row first
+		printf("\nbase %zu close-up around outlet (%d,%d): O outlet, # region, and inside the %.0f mm radius but left out:\n"
+			   "  s too steep (>= %.0f deg), w drains outside this base's window, + qualifies but cut off; . beyond the radius\n",
+			   k + 1, o.x, o.y, kBaseRadiusMm, kBaseMaxSlopeDeg);
+		for (int y = min(GRID_H - 1, o.y + 15); y >= max(0, o.y - 15); y--) {
+			string line = "  ";
+			for (int x = max(0, o.x - 25); x <= min(GRID_W - 1, o.x + 25); x++) {
+				const int idx = TerrainGrid::cellIndex(glm::ivec2(x, y));
+				char ch = '.';
+				if (idx == b.outletIdx) ch = 'O';
+				else if (code[idx] == int(k) + 1) ch = '#';
+				else if (glm::distance(TerrainGrid::cellCenterMM(glm::ivec2(x, y)), oMM) <= kBaseRadiusMm) {
+					if (slopeDeg(h, idx) >= kBaseMaxSlopeDeg) ch = 's';
+					else if (!inRingWindow(label[idx], c.windowStart, c.windowEnd)) ch = 'w';
+					else ch = '+';
+				}
+				line += ch;
+			}
+			cout << line << '\n';
+		}
+
+		// Every region cell obeys the rules (the outlet is exempt from the slope limit)
+		bool rules = !b.cells.empty() && b.cells[0] == b.outletIdx;
+		int edgeLow = INT32_MAX, edgeHigh = INT32_MIN;	// Extent along the outlet's edge, in cells
+		for (int idx : b.cells) {
+			const glm::ivec2 p = TerrainGrid::cellOf(idx);
+			rules = rules && glm::distance(TerrainGrid::cellCenterMM(p), oMM) <= kBaseRadiusMm &&
+					inRingWindow(label[idx], c.windowStart, c.windowEnd) &&
+					(idx == b.outletIdx || slopeDeg(h, idx) < kBaseMaxSlopeDeg);
+			const bool sameEdge = (o.y == 0 || o.y == GRID_H - 1) ? p.y == o.y : p.x == o.x;
+			const int along = (o.y == 0 || o.y == GRID_H - 1) ? p.x : p.y;
+			if (sameEdge) { edgeLow = min(edgeLow, along); edgeHigh = max(edgeHigh, along); }
+		}
+		const float edgeSpanMM = (edgeHigh - edgeLow + 1) * ((o.y == 0 || o.y == GRID_H - 1) ? CELL_W_MM : CELL_H_MM);
+		printf("base %zu: %zu cells (%.0f cm^2), runs %.0f mm along the edge\n", k + 1, b.cells.size(),
+			   b.cells.size() * CELL_W_MM * CELL_H_MM / 100.0f, edgeSpanMM);
+		check(rules, "base " + to_string(k + 1) + ": region starts at the outlet; every cell gentle, within radius, in the window");
+		check(edgeSpanMM >= kBaseRadiusMm, "base " + to_string(k + 1) + ": region is an apron along the edge (spans >= the radius)");
+	}
+}
+
 int main(int argc, char **argv) {
 	const string cmd = argc > 1 ? argv[1] : "";
 	if (cmd == "terrain" && argc > 2) {
@@ -381,6 +578,17 @@ int main(int argc, char **argv) {
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) testScore(name, withPrint);
 		else
 			testScore(which, withPrint);
+	} else if (cmd == "region" && argc > 2) {
+		const string which = argv[2];
+		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		if (which == "all")
+			for (const char *name : { "flat", "cone", "ridge", "crater" }) testRegion(name, withPrint);
+		else
+			testRegion(which, withPrint);
+	} else if (cmd == "slope") {
+		testSlope();
+	} else if (cmd == "bases") {
+		testBases();
 	} else if (cmd == "labels") {
 		showQuadrantLabels();
 	} else if (cmd == "pq") {
@@ -388,8 +596,8 @@ int main(int argc, char **argv) {
 	} else if (cmd == "grid") {
 		testGridHelpers();
 	} else {
-		cout << "usage: resort_test terrain|flood|score <flat|cone|ridge|crater|all> [+print]\n"
-				"       resort_test labels | pq | grid\n";
+		cout << "usage: resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
+				"       resort_test bases | slope | labels | pq | grid\n";
 		return 1;
 	}
 	cout << '\n' << (failures ? to_string(failures) + " check(s) FAILED" : "all checks passed") << '\n';
