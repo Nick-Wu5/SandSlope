@@ -8,9 +8,11 @@
 // Same layout as TerrainGrid: GRID_W x GRID_H cells, idx = j * GRID_W + i, cell (0,0) = bottom-left,
 // heights in mm above the sandbox floor, untouched sand at TERRAIN_BASE_MM.
 // Shapes are defined in physical mm on the sand, so they keep their size if the grid resolution changes.
+// Every shape has a little noise, like real sand: +-1 mm on flat, +-0.5 mm on the others. The seed is
+// fixed, so each call returns exactly the same grid.
 namespace synth {
 
-std::vector<float> flat();		// Base sand with +-1 mm noise (fixed seed: same grid every run)
+std::vector<float> flat();		// Base sand
 std::vector<float> cone();		// Central cone, 120 mm tall, 200 mm radius
 std::vector<float> ridge();		// 100 mm ridge running across the short side of the box, centered
 std::vector<float> crater();	// 100 mm ring ridge (radius 130 mm) around a bowl 30 mm below base sand

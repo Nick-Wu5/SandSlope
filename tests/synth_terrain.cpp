@@ -11,7 +11,13 @@ namespace synth {
 
 // Shape sizes in mm. Flank widths are chosen so slopes stay near sand's angle of repose (~34 degrees),
 // so the synthetic shapes look like something you could actually build in the box.
-static const float FLAT_NOISE_MM       = 1.0f;	// Uniform noise amplitude on flat sand
+static const float FLAT_NOISE_MM       = 1.0f;	// Uniform noise amplitude on the flat terrain
+// Every other shape gets this much noise too. Real sand is never perfectly smooth: even after the terrain
+// grid's blur, neighboring cells differ by a fraction of a mm. That matters for the flood (resort.cpp),
+// which follows each cell's lowest neighbor; on a perfectly smooth formula, neighbors along a contour tie
+// exactly and the queue's push order decides instead of the terrain.
+static const float SURFACE_NOISE_MM    = 0.5f;
+static const unsigned NOISE_SEED       = 12345;	// Fixed: every run gets the exact same grid
 static const float CONE_HEIGHT_MM      = 120.0f;
 static const float CONE_RADIUS_MM      = 200.0f;	// Slope atan(120/200) = 31 degrees
 static const float RIDGE_HEIGHT_MM     = 100.0f;
@@ -27,15 +33,17 @@ static const float PRINT_RADIUS_MM     = 10.0f;		// 20 mm across
 static const float CENTER_X_MM = 0.5f * PROJ_WIDTH_MM;
 static const float CENTER_Y_MM = 0.5f * PROJ_HEIGHT_MM;
 
-// Evaluate a shape at every cell center. heightAt(x, y) takes mm from the bottom-left corner of the box,
-// so each generator only has to describe its shape, not the grid layout.
-static vector<float> fill(const function<float(float, float)> &heightAt) {
+// Evaluate a shape at every cell center, plus uniform noise of +-noiseMM. heightAt(x, y) takes mm from the
+// bottom-left corner of the box, so each generator only has to describe its shape, not the grid layout.
+static vector<float> fill(const function<float(float, float)> &heightAt, float noiseMM = SURFACE_NOISE_MM) {
+	mt19937 rng(NOISE_SEED);
+	uniform_real_distribution<float> noise(-noiseMM, noiseMM);
 	vector<float> h(GRID_W * GRID_H);
 	for (int j = 0; j < GRID_H; j++) {
 		for (int i = 0; i < GRID_W; i++) {
 			float x = (i + 0.5f) * CELL_W_MM;	// Cell center, matching TerrainGrid::cellCenterUV
 			float y = (j + 0.5f) * CELL_H_MM;
-			h[j * GRID_W + i] = heightAt(x, y);
+			h[j * GRID_W + i] = heightAt(x, y) + noise(rng);
 		}
 	}
 	return h;
@@ -47,10 +55,7 @@ static float distFromCenter(float x, float y) {
 }
 
 vector<float> flat() {
-	// Fixed seed: every run gets the exact same "random" grid, so test results are repeatable
-	mt19937 rng(12345);
-	uniform_real_distribution<float> noise(-FLAT_NOISE_MM, FLAT_NOISE_MM);
-	return fill([&](float, float) { return TERRAIN_BASE_MM + noise(rng); });
+	return fill([](float, float) { return TERRAIN_BASE_MM; }, FLAT_NOISE_MM);
 }
 
 vector<float> cone() {
