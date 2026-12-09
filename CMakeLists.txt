@@ -42,3 +42,12 @@ target_compile_definitions(SandSlope PRIVATE
     SHADER_DIR="${CMAKE_SOURCE_DIR}/shaders/"
     PROJECT_DIR="${CMAKE_SOURCE_DIR}/")
 
+# Standalone tests for the resort analysis on synthetic terrain. No GL, GLFW or Kinect: it only reads
+# the grid constants from src/ headers (glm is header-only), so it runs without the sandbox.
+add_executable(resort_test
+    tests/resort_test.cpp
+    tests/synth_terrain.cpp
+    tests/ascii_view.cpp)
+target_include_directories(resort_test PRIVATE src)
+target_link_libraries(resort_test PRIVATE glm::glm)
+
