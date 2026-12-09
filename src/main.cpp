@@ -66,7 +66,7 @@ int calibSelection = Calibration::TL;	// 0..3 = corner (BL, BR, TR, TL)
 int viewmodeBeforeCalib = 1;	// Restored when leaving calibration mode
 const float CORNER_STEP = 0.002f;	// Corner nudge per arrow press (screen uv, ~2-3 projector px)
 const float COARSE_MULT = 10.0f;	// Shift + arrow multiplier
-const float CALIB_MARKER_RADIUS_MM = 35.0f;	// Dot on the selected corner (only a quarter of it is on screen)
+const float CALIB_MARKER_RADIUS_MM = 35.0f;	// Ring on the selected corner (only a quarter of it is on screen)
 
 // Calibration shows a frozen camera snapshot: projecting the live camera image would let the camera
 // film its own projection (recursive video feedback). The snapshot is taken after projecting black
@@ -371,8 +371,8 @@ void render() {
 
 	// Overlay pass: shapes in screen uv, blended on top of the terrain
 	overlay.clear();
-	if (calibrating)	// Marker on the selected corner (not drawn while blanking: render returned above)
-		overlay.addDot(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
+	if (calibrating)	// Outline on the selected corner, so the camera image under it stays visible while lining up
+		overlay.addRing(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
 	if (showBaseDebug) addBaseDebug();
 	if (showDebugMarkers) addDebugMarkers();	// After the base tint, so the markers stay on top
 	overlay.draw();
@@ -421,7 +421,7 @@ void rebuildAnalysis() {
 
 void logResort(double buildMs) {
 	// e.g. "Resort analysis (terrain version 12, 3.1 ms): candidates 1197 cm^3 at (99,0), 1165 cm^3 at (61,127);
-	//       base 2 ratio 0.97 -> 2 base(s)"
+	//       base 2 ratio 0.97 -> 2 base(s); regions 231/254 cells, 198/254 cells"
 	const vector<OutletCandidate> &cand = resort->debug.candidates;
 	ostringstream line;		// Own stream, so the number formatting doesn't stick to cerr
 	line << fixed << setprecision(1) << "Resort analysis (terrain version " << resort->version << ", "
@@ -433,6 +433,17 @@ void logResort(double buildMs) {
 	line << setprecision(2) << "; base 2 ratio " << (cand[0].scoreCm3 > 0.0f ? cand[1].scoreCm3 / cand[0].scoreCm3 : 0.0f)
 		 << " -> " << resort->bases.size() << " base(s)";
 	if (resort->bases.empty()) line << setprecision(0) << " (best is under " << kMinBaseScoreCm3 << " cm^3)";
+
+	// Region fill, for tuning kBaseRadiusMm: cells in the region / cells in the box within the radius.
+	// Well under 100% on flat ground means the slope test or the drainage window is cutting it short.
+	for (int k = 0; k < (int)resort->bases.size(); k++) {
+		const Base &b = resort->bases[k];
+		const vec2 outletMM = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.outletIdx));
+		int inReach = 0;
+		for (int idx = 0; idx < GRID_W * GRID_H; idx++)
+			if (distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)), outletMM) <= kBaseRadiusMm) inReach++;
+		line << (k == 0 ? "; regions " : ", ") << b.cells.size() << "/" << inReach << " cells";
+	}
 	cerr << line.str() << endl;
 }
 

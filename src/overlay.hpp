@@ -22,6 +22,7 @@ public:
 
 	void clear() { verts.clear(); imageShown = false; }
 	void addDot(glm::vec2 uv, float radiusMM, glm::vec4 color);
+	void addRing(glm::vec2 uv, float radiusMM, glm::vec4 color);	// Outline only: a thin line (fixed px) at the radius
 	void addStrip(glm::vec2 a, glm::vec2 b, float widthMM, glm::vec4 color);	// Soft long edges, square ends
 	void addSprite(glm::vec2 uv, glm::vec2 sizeMM, glm::vec4 color);			// Color tints the sprite texture
 
@@ -34,7 +35,7 @@ public:
 	void draw();	// Alpha-blends everything added since clear()
 
 private:
-	enum Kind { DOT = 0, STRIP = 1, SPRITE = 2 };	// Must match overlay_f.glsl
+	enum Kind { DOT = 0, STRIP = 1, SPRITE = 2, RING = 3 };	// Must match overlay_f.glsl
 	struct Vert {
 		glm::vec2 pos;		// Screen uv
 		glm::vec2 local;	// -1..1 across the shape

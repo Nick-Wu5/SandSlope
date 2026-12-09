@@ -3,7 +3,7 @@
 layout(location = 0) in vec2 pos;		// Screen uv (0..1 across the projector frame)
 layout(location = 1) in vec2 local;		// -1..1 across the shape (x along, y across)
 layout(location = 2) in vec4 color;		// Straight (non-premultiplied) RGBA
-layout(location = 3) in float kind;		// 0 = dot, 1 = soft strip, 2 = sprite
+layout(location = 3) in float kind;		// 0 = dot, 1 = soft strip, 2 = sprite, 3 = ring
 
 smooth out vec2 shapeUV;
 smooth out vec4 shapeColor;

@@ -66,6 +66,11 @@ void Overlay::addDot(vec2 uv, float radiusMM, vec4 color) {
 	addQuad(uv, vec2(r.x, 0.0f), vec2(0.0f, r.y), color, DOT);
 }
 
+void Overlay::addRing(vec2 uv, float radiusMM, vec4 color) {
+	vec2 r = Calibration::mmToUV(vec2(radiusMM));
+	addQuad(uv, vec2(r.x, 0.0f), vec2(0.0f, r.y), color, RING);	// Same square as a dot; the shader keeps only the rim
+}
+
 void Overlay::addStrip(vec2 a, vec2 b, float widthMM, vec4 color) {
 	// Work out the sideways direction in mm, where right angles are real right angles on the sand
 	vec2 alongMM = Calibration::uvToMM(b - a);
