@@ -31,7 +31,7 @@ add_executable(SandSlope
     src/kinect.cpp
     src/terrain.cpp
     src/calibration.cpp
-    src/analysis.cpp
+    src/terrain_grid.cpp
     src/overlay.cpp)
 target_include_directories(SandSlope PRIVATE src)
 target_link_libraries(SandSlope PRIVATE

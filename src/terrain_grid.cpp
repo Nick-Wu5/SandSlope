@@ -1,10 +1,10 @@
-#include "analysis.hpp"
+#include "terrain_grid.hpp"
 #include <iostream>
 
 using namespace std;
 using namespace glm;
 
-vec2 Analysis::cellCenterUV(int i, int j) {
+vec2 TerrainGrid::cellCenterUV(int i, int j) {
 	return vec2((i + 0.5f) / GRID_W, (j + 0.5f) / GRID_H);
 }
 
@@ -30,7 +30,7 @@ static float sampleKinect(const Terrain &terrain, vec2 kinUV) {
 	return weightedSum;		// The 4 weights sum to 1
 }
 
-void Analysis::rebuild(const Terrain &terrain, const mat3 &screenToKinect) {
+void TerrainGrid::rebuild(const Terrain &terrain, const mat3 &screenToKinect) {
 	vector<float> sampled;
 	sampleCells(terrain, screenToKinect, sampled);
 	blur121(sampled);
@@ -48,7 +48,7 @@ void Analysis::rebuild(const Terrain &terrain, const mat3 &screenToKinect) {
 	logStats(grid[lowest], grid[highest], float(sum / (GRID_W * GRID_H)));
 }
 
-void Analysis::sampleCells(const Terrain &terrain, const mat3 &screenToKinect, vector<float> &sampled) const {
+void TerrainGrid::sampleCells(const Terrain &terrain, const mat3 &screenToKinect, vector<float> &sampled) const {
 	sampled.resize(GRID_W * GRID_H);
 	for (int j = 0; j < GRID_H; j++) {
 		for (int i = 0; i < GRID_W; i++) {
@@ -59,7 +59,7 @@ void Analysis::sampleCells(const Terrain &terrain, const mat3 &screenToKinect, v
 	}
 }
 
-void Analysis::blur121(const vector<float> &sampled) {
+void TerrainGrid::blur121(const vector<float> &sampled) {
 	// Separable [1 2 1]/4 blur (a 3x3 binomial), clamped at the edges: softens single-cell sensor noise
 	// without moving features. Horizontal pass into blurredX, then vertical pass into grid.
 	auto idx = [](int i, int j) { return glm::clamp(j, 0, GRID_H - 1) * GRID_W + glm::clamp(i, 0, GRID_W - 1); };
@@ -75,7 +75,7 @@ void Analysis::blur121(const vector<float> &sampled) {
 			grid[idx(i, j)] = 0.25f * blurredX[idx(i, j - 1)] + 0.5f * blurredX[idx(i, j)] + 0.25f * blurredX[idx(i, j + 1)];
 }
 
-void Analysis::logStats(float minMM, float maxMM, float meanMM) const {
-	cerr << "Analysis grid rebuilt (terrain version " << builtFrom << "): min " << minMM << " max " << maxMM
+void TerrainGrid::logStats(float minMM, float maxMM, float meanMM) const {
+	cerr << "Terrain grid rebuilt (terrain version " << builtFrom << "): min " << minMM << " max " << maxMM
 		 << " mean " << meanMM << " mm, highest cell (" << peak.x << ", " << peak.y << ")" << endl;
 }

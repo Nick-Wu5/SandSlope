@@ -65,7 +65,7 @@ To set the alignment:
    object's image lands on the object. Hold **Shift** for 10x steps.
 4. Press **S** to save, then **C** to return to the height map. Leaving calibration
    mode applies the new alignment to the terrain's activity region and resamples
-   the analysis grid once the sand is calm. Unsaved changes last until you quit.
+   the terrain grid once the sand is calm. Unsaved changes last until you quit.
 
 **Backspace** resets to the default (full Kinect image, shown upright; v is flipped because
 Kinect row 0 lands at texture v = 0).
@@ -87,6 +87,6 @@ To check both settings, press **G** outside calibration mode:
 | - / = | Tighter / wider contour spacing        |
 | L     | Toggle contour lines                   |
 | D     | Toggle raw / stable height map (debug) |
-| G     | Toggle analysis grid markers (debug)   |
+| G     | Toggle terrain grid markers (debug)    |
 | C     | Toggle calibration mode                |
 | Esc   | Quit                                   |

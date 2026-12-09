@@ -1,12 +1,12 @@
-#ifndef ANALYSIS_HPP
-#define ANALYSIS_HPP
+#ifndef TERRAIN_GRID_HPP
+#define TERRAIN_GRID_HPP
 
 #include <glm/glm.hpp>
 #include <vector>
 #include "calibration.hpp"
 #include "terrain.hpp"
 
-// Analysis grid, laid out over the projected image in screen uv (0..1 across the projector frame).
+// Terrain grid, laid out over the projected image in screen uv (0..1 across the projector frame).
 // Cell (0,0) is bottom-left, like screen uv. Because the grid lives in screen space, anything drawn
 // at a cell's screen uv lands on the patch of sand that cell describes.
 constexpr int GRID_W = 160;
@@ -14,10 +14,12 @@ constexpr int GRID_H = 128;
 constexpr float CELL_W_MM = PROJ_WIDTH_MM / GRID_W;		// ~4.725 mm
 constexpr float CELL_H_MM = PROJ_HEIGHT_MM / GRID_H;	// ~4.711 mm (cells are square to within 0.3%)
 
-// Sand heights (mm above the floor) sampled at each grid cell from the terrain's stable map,
-// through the projector/Kinect homography, then lightly blurred. This single grid is what all
-// analysis (runs, lifts, skiers) reads.
-class Analysis {
+// The terrain, resampled into sand space and frozen for analysis: sand heights (mm above the floor)
+// sampled at each grid cell from the terrain's stable map, through the projector/Kinect homography,
+// then lightly blurred. Terrain is per Kinect pixel and updates every frame; this grid is coarser,
+// lives in screen uv, and only changes on rebuild. It is the single input the resort analysis
+// (bases, runs, lifts, skiers) reads.
+class TerrainGrid {
 public:
 	// Screen uv of the center of cell (i, j)
 	static glm::vec2 cellCenterUV(int i, int j);

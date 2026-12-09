@@ -6,7 +6,7 @@
 #include <vector>
 
 // Second draw pass on top of the terrain: soft strips, dots and sprites in screen uv
-// (0..1 across the projector frame, (0,0) = bottom-left, same space as the analysis grid).
+// (0..1 across the projector frame, (0,0) = bottom-left, same space as the terrain grid).
 // Sizes are physical millimeters on the sand, so shapes keep their true size and stay round.
 //
 // Each frame: clear(), add shapes, draw(). Runs, skiers, lifts and debug markers all draw here.

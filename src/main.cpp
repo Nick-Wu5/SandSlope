@@ -10,7 +10,7 @@
 #include "kinect.hpp"
 #include "terrain.hpp"
 #include "calibration.hpp"
-#include "analysis.hpp"
+#include "terrain_grid.hpp"
 #include "overlay.hpp"
 
 using namespace std;
@@ -39,8 +39,8 @@ const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPA
 bool showContours = true;				// Draw contour lines on the height map; toggle with L
 bool showRawHeights = false;			// Debug: render the unfiltered height map instead of the stable one; toggle with D
 
-// Analysis grid (screen-space heights) and the overlay pass drawn on top of the terrain
-Analysis analysis;
+// Terrain grid (screen-space heights) and the overlay pass drawn on top of the terrain
+TerrainGrid terrainGrid;
 Overlay overlay;
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
 
@@ -391,20 +391,20 @@ void updateTerrain() {
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, KINECT_WIDTH, KINECT_HEIGHT, GL_RED, GL_FLOAT, heights.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	// Resample the analysis grid once the sand has settled into a new shape (hands out, version changed).
-	// The full analysis (runs, lifts) will run inside this same check, so the grid is always the exact
-	// data its results came from.
-	if (terrain.version() != analysis.builtVersion() && terrain.isCalm(glfwGetTime()))
-		analysis.rebuild(terrain, calib.homography());
+	// Resample the terrain grid once the sand has settled into a new shape (hands out, version changed).
+	// The resort analysis (bases, runs, lifts) will run inside this same check, so the grid is always
+	// the exact data its results came from.
+	if (terrain.version() != terrainGrid.builtVersion() && terrain.isCalm(glfwGetTime()))
+		terrainGrid.rebuild(terrain, calib.homography());
 }
 
 void logGridSize() {
-	cerr << "Analysis grid " << GRID_W << "x" << GRID_H << ", cell " << CELL_W_MM << " x " << CELL_H_MM
+	cerr << "Terrain grid " << GRID_W << "x" << GRID_H << ", cell " << CELL_W_MM << " x " << CELL_H_MM
 		 << " mm (10 cells = " << 10 * CELL_W_MM << " x " << 10 * CELL_H_MM << " mm)" << endl;
 }
 
 void addDebugMarkers() {
-	// Checks for the Done-when of the analysis grid: compare these against the projected image and a ruler
+	// Checks for the Done-when of the terrain grid: compare these against the projected image and a ruler
 	const vec4 PEAK_COLOR(1.0f, 0.45f, 0.0f, 0.9f);	// Orange
 	const float CORNER_RADIUS_MM = 15.0f;			// Only a quarter of each corner dot is on screen
 	const float TICK_RADIUS_MM = 3.0f;
@@ -422,9 +422,9 @@ void addDebugMarkers() {
 		overlay.addDot(vec2(inset.x, float(j) / GRID_H), TICK_RADIUS_MM, CALIB_MARKER_COLOR);
 
 	// Highest cell: should sit on top of the tallest sand peak (checks the grid's homography sampling)
-	if (!analysis.empty()) {
-		ivec2 peak = analysis.highestCell();
-		overlay.addDot(Analysis::cellCenterUV(peak.x, peak.y), PEAK_RADIUS_MM, PEAK_COLOR);
+	if (!terrainGrid.empty()) {
+		ivec2 peak = terrainGrid.highestCell();
+		overlay.addDot(TerrainGrid::cellCenterUV(peak.x, peak.y), PEAK_RADIUS_MM, PEAK_COLOR);
 	}
 }
 
@@ -513,7 +513,7 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 			viewmode = viewmodeBeforeCalib;
 			snapState = SNAP_NONE;
 			updateTerrainRegion();	// The projected area may have moved
-			analysis.invalidate();	// New mapping, same terrain version: resample the grid once calm
+			terrainGrid.invalidate();	// New mapping, same terrain version: resample the grid once calm
 			cerr << "Calibration mode off (press S in calibration mode to save)" << endl;
 		}
 		break;
@@ -537,7 +537,7 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 		showRawHeights = !showRawHeights;
 		cerr << "Showing " << (showRawHeights ? "raw" : "stable") << " heights" << endl;
 		break;
-	case GLFW_KEY_G:	// Debug: analysis grid markers (corners, ruler ticks, highest cell)
+	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell)
 		showDebugMarkers = !showDebugMarkers;
 		cerr << "Debug markers " << (showDebugMarkers ? "on" : "off") << endl;
 		if (showDebugMarkers) logGridSize();
