@@ -11,10 +11,21 @@
 // A frame of '+', '-' and '|' marks the box edges, where bases will sit.
 namespace ascii {
 
+// A character to draw on top of the height shades at one cell, e.g. '^' for a summit. Pick characters that
+// are NOT in the shade ramp (" .:-=+*#%@"), or the marker vanishes into the shading around it.
+struct Marker {
+	int idx;	// Cell index (j * w + i)
+	char ch;
+};
+
 // Heights as shade characters, ' ' (lowest) to '@' (highest), over a fixed mm range.
 // The range is fixed rather than taken from the grid's own min and max, so flat sand with 1 mm of noise
 // prints as flat instead of being stretched into the full ramp.
-void printHeights(const std::vector<float> &h, int w, int hgt, float lowMM, float highMM);
+// Optional markers are drawn over the shades. One character covers several cells (2 x 4 on a 160-wide
+// grid), so markers that land in the same block collide: the one LATER in the list wins. List the most
+// important markers last (e.g. rejected candidates first, summits after).
+void printHeights(const std::vector<float> &h, int w, int hgt, float lowMM, float highMM,
+				  const std::vector<Marker> &markers = {});
 
 // Labels as characters: labelChar turns a label into the character printed for it
 void printLabels(const std::vector<int> &label, int w, int hgt, const std::function<char(int)> &labelChar);

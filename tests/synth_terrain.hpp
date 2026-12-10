@@ -17,11 +17,21 @@ std::vector<float> cone();		// Central cone, 120 mm tall, 200 mm radius
 std::vector<float> ridge();		// 100 mm ridge running across the short side of the box, centered
 std::vector<float> crater();	// 100 mm ring ridge (radius 130 mm) around a bowl 30 mm below base sand
 
+// Summit terrains (Phase 4); with flat, cone and ridge above
+std::vector<float> bump();		// One 50 mm bump, 60 mm radius, centered: too small to be a summit
+// Two cones, 110 mm (left) and 95 mm (right) tall, 120 mm radius, separationMM apart, centered in the box.
+// Where they overlap the surface is the taller of the two.
+std::vector<float> twoPiles(float separationMM);
+std::vector<float> plateau();	// 160 mm cone (200 mm radius) cut flat at 140 mm, with the usual noise on top
+std::vector<float> edgePile();	// The standard cone with its tip on the left wall: half a cone
+std::vector<float> shoulder();	// The standard cone plus a 50 mm bump on its flank, 140 mm from the tip
+
 // Press a fingerprint into the sand: a round dent 10 mm deep, 20 mm across, centered at (xMM, yMM)
 // measured from the bottom-left corner of the box
 void addFingerprint(std::vector<float> &h, float xMM, float yMM);
 
-// The generator called name ("flat", "cone", "ridge", "crater"); returns false if there is none
+// The generator called name ("flat", "cone", "ridge", "crater", "bump", "piles20", "piles10" (twoPiles 200 / 100 mm),
+// "plateau", "edgepile", "shoulder"); returns false if there is none
 bool byName(const std::string &name, std::vector<float> &out);
 
 }

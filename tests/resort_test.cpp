@@ -1,6 +1,8 @@
 // Standalone tests for the resort analysis (Phase 3+), on synthetic terrain: no Kinect, GL or window.
 //
 //   ./build/resort_test terrain <flat|cone|ridge|crater|all> [+print]   show synthetic terrains
+//   ./build/resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>
+//                                                                       summit test terrains (summits = all of them)
 //   ./build/resort_test labels                                          orientation check for the label printer
 //   ./build/resort_test flood <flat|cone|ridge|crater|all> [+print]     drainage labels from the border flood
 //   ./build/resort_test score <flat|cone|ridge|crater|all> [+print]     edge outlet candidates and window scores
@@ -38,8 +40,30 @@ static void check(bool ok, const string &what) {
 }
 
 // Same height range the terrain shader displays: deepest dig .. tallest pile
-static void printHeights(const vector<float> &h) {
-	ascii::printHeights(h, GRID_W, GRID_H, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);
+static void printHeights(const vector<float> &h, const vector<ascii::Marker> &markers = {}) {
+	ascii::printHeights(h, GRID_W, GRID_H, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM, markers);
+}
+
+// The terrains the summit tests (Phase 4) run on, in the order "terrain summits" shows them
+static const vector<string> SUMMIT_TERRAINS = { "flat", "cone", "bump", "piles20", "piles10", "plateau",
+												"ridge", "edgepile", "shoulder" };
+
+// Cell containing the point (xMM, yMM), measured from the bottom-left corner of the box
+static int cellAtMM(float xMM, float yMM) {
+	return TerrainGrid::cellIndex(glm::ivec2(int(xMM / CELL_W_MM), int(yMM / CELL_H_MM)));
+}
+
+// Where each synthetic terrain's peaks were placed by its generator (mm from the bottom-left corner), so the
+// tests can compare what they find against what was built. Must match synth_terrain.cpp. None for flat, ridge
+// (its crest is a line) and crater (a ring).
+static vector<glm::vec2> designedPeaks(const string &name) {
+	const float cx = 0.5f * PROJ_WIDTH_MM, cy = 0.5f * PROJ_HEIGHT_MM;
+	if (name == "cone" || name == "bump" || name == "plateau") return { { cx, cy } };
+	if (name == "piles20") return { { cx - 100.0f, cy }, { cx + 100.0f, cy } };	// Tall, short
+	if (name == "piles10") return { { cx - 50.0f, cy }, { cx + 50.0f, cy } };
+	if (name == "edgepile") return { { 0.0f, cy } };
+	if (name == "shoulder") return { { cx, cy }, { cx + 140.0f, cy } };			// Cone tip, flank bump
+	return {};
 }
 
 // Heights along the middle row, every 10th cell, to read exact numbers off a cross-section
@@ -70,7 +94,21 @@ static void showTerrain(const string &name, bool withPrint) {
 	printf("\n=== %s%s ===  (%dx%d cells, %.3f x %.3f mm each)\n", name.c_str(), withPrint ? " + fingerprint" : "",
 		   GRID_W, GRID_H, CELL_W_MM, CELL_H_MM);
 	printf("relative to base sand (%.0f mm): lowest %+.1f mm, highest %+.1f mm\n", TERRAIN_BASE_MM, lowAbove, highAbove);
-	printHeights(h);
+
+	// Markers: o where the generator put each peak, ^ on the highest cell. ^ comes last, so it wins where
+	// the two share a character (on a single peak they should)
+	const int highest = int(hi - h.begin());
+	const glm::ivec2 hc = TerrainGrid::cellOf(highest);
+	vector<ascii::Marker> markers;
+	for (glm::vec2 p : designedPeaks(name)) markers.push_back({ cellAtMM(p.x, p.y), 'o' });
+	markers.push_back({ highest, '^' });
+	printHeights(h, markers);
+	printf("markers: ^ highest cell (%d,%d) at %+.1f mm", hc.x, hc.y, highAbove);
+	for (glm::vec2 p : designedPeaks(name)) {
+		const glm::ivec2 c = TerrainGrid::cellOf(cellAtMM(p.x, p.y));
+		printf(";  o designed peak (%d,%d) at %+.1f mm", c.x, c.y, h[cellAtMM(p.x, p.y)] - TERRAIN_BASE_MM);
+	}
+	printf("\n");
 	printMiddleRow(h);
 
 	// Sanity checks on the shape sizes. Cell centers never land exactly on the box center (the grid has an
@@ -90,6 +128,36 @@ static void showTerrain(const string &name, bool withPrint) {
 	if (name == "crater") {
 		check(lowAbove < -25.0f && lowAbove >= -30.0f - NOISE, "crater bowl bottom is ~30 mm below base sand");
 		check(highAbove > 95.0f && highAbove <= 100.0f + NOISE, "crater rim is ~100 mm");
+	}
+
+	// Summit terrains. The steep piles (up to ~0.9 mm of height per mm) lose up to ~3 mm at the cell
+	// nearest their tip, which sits up to ~3 mm from the true tip; hence "nominal - 5" as the lower bound.
+	auto aboveAt = [&](glm::vec2 p) { return h[cellAtMM(p.x, p.y)] - TERRAIN_BASE_MM; };
+	const vector<glm::vec2> peaks = designedPeaks(name);
+	if (name == "bump")
+		check(highAbove > 45.0f && highAbove <= 50.0f + NOISE, "bump peak is ~50 mm");
+	if (name == "piles20" || name == "piles10") {
+		const float tall = aboveAt(peaks[0]), shortPile = aboveAt(peaks[1]);
+		check(highAbove > 105.0f && highAbove <= 110.0f + NOISE, "tall pile is ~110 mm");
+		check(TerrainGrid::cellOf(highest).x < GRID_W / 2, "highest cell is on the left (tall) pile");
+		check(tall > 105.0f && tall <= 110.0f + NOISE, "tall pile's designed tip is ~110 mm (here " + to_string(tall) + ")");
+		check(shortPile > 90.0f && shortPile <= 95.0f + NOISE,
+			  "short pile's designed tip is ~95 mm (here " + to_string(shortPile) + ")");
+	}
+	if (name == "plateau") {
+		// The flat top: every cell within 1 mm of the cut height. Area ~ pi * 26^2 / cell area ~ 95 cells.
+		int top = 0;
+		for (float z : h) if (z - TERRAIN_BASE_MM >= 140.0f - 2 * NOISE) top++;
+		printf("flat top: %d cells within 1 mm of 140 mm (a disc ~50 mm across is ~95 cells)\n", top);
+		check(highAbove > 140.0f - NOISE && highAbove <= 140.0f + NOISE, "plateau top is 140 mm, +-0.5 mm noise");
+		check(top >= 70 && top <= 120, "plateau has a flat top of ~95 cells");
+	}
+	if (name == "edgepile")
+		check(TerrainGrid::cellOf(highest).x == 0 && highAbove > 115.0f, "edge pile's peak is ~120 mm, in column 0 (on the wall)");
+	if (name == "shoulder") {
+		const float bumpTop = aboveAt(peaks[1]);
+		check(highAbove > 115.0f && highAbove <= 120.0f + NOISE, "shoulder: main cone is ~120 mm");
+		check(bumpTop > 80.0f && bumpTop <= 86.0f + NOISE, "shoulder: flank bump top is ~86 mm (here " + to_string(bumpTop) + ")");
 	}
 	if (withPrint) {
 		int i = int(PRINT_X_MM / CELL_W_MM), j = int(PRINT_Y_MM / CELL_H_MM);
@@ -564,6 +632,8 @@ int main(int argc, char **argv) {
 		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
 		if (which == "all")
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) showTerrain(name, withPrint);
+		else if (which == "summits")
+			for (const string &name : SUMMIT_TERRAINS) showTerrain(name, withPrint);
 		else
 			showTerrain(which, withPrint);
 	} else if (cmd == "flood" && argc > 2) {
@@ -599,6 +669,7 @@ int main(int argc, char **argv) {
 		testGridHelpers();
 	} else {
 		cout << "usage: resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
+				"       resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>\n"
 				"       resort_test bases | slope | labels | pq | grid\n";
 		return 1;
 	}

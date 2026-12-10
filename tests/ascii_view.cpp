@@ -33,9 +33,21 @@ static void printBlocks(int w, int hgt, const function<char(int, int, int, int)>
 	cout << edge << '\n';
 }
 
-void printHeights(const vector<float> &h, int w, int hgt, float lowMM, float highMM) {
+void printHeights(const vector<float> &h, int w, int hgt, float lowMM, float highMM, const vector<Marker> &markers) {
+	// Per cell: 1 + the position of the last marker on it in the list, or 0 for none. Storing the list
+	// position (not the character) lets a block pick the marker that came latest, whichever cell it's on.
+	vector<int> markerAt(w * hgt, 0);
+	for (int k = 0; k < (int)markers.size(); k++) markerAt[markers[k].idx] = k + 1;
+
 	const int levels = (int)SHADES.size();
 	printBlocks(w, hgt, [&](int i0, int j0, int i1, int j1) {
+		int latest = 0;
+		for (int j = j0; j < j1; j++)
+			for (int i = i0; i < i1; i++)
+				latest = max(latest, markerAt[j * w + i]);
+		if (latest > 0) return markers[latest - 1].ch;	// A marker in this block hides the shade
+
+
 		// Average the block, so a narrow feature (a fingerprint) still shows up as a lighter character
 		float sum = 0.0f;
 		for (int j = j0; j < j1; j++)
