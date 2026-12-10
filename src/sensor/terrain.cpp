@@ -1,4 +1,4 @@
-#include "terrain.hpp"
+#include "sensor/terrain.hpp"
 #include <cmath>
 #include <limits>
 

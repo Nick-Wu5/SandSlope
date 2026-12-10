@@ -1,4 +1,4 @@
-#include "kinect.hpp"
+#include "sensor/kinect.hpp"
 #include <algorithm>
 
 using namespace std;

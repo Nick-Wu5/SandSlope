@@ -5,7 +5,7 @@
 #include <memory>
 #include <queue>
 #include <vector>
-#include "terrain_grid.hpp"
+#include "analysis/terrain_grid.hpp"
 
 // Resort analysis: reads the terrain grid's heights and finds where the ski resort goes.
 // Per-cell arrays (heights, labels, ...) use the terrain grid's layout: GRID_W x GRID_H cells,

@@ -9,13 +9,13 @@
 #include <memory>
 #include <sstream>
 #include <vector>
-#include "util.hpp"
-#include "kinect.hpp"
-#include "terrain.hpp"
-#include "calibration.hpp"
-#include "terrain_grid.hpp"
-#include "resort.hpp"
-#include "overlay.hpp"
+#include "render/util.hpp"
+#include "sensor/kinect.hpp"
+#include "sensor/terrain.hpp"
+#include "sensor/calibration.hpp"
+#include "analysis/terrain_grid.hpp"
+#include "analysis/resort.hpp"
+#include "render/overlay.hpp"
 
 using namespace std;
 using namespace glm;

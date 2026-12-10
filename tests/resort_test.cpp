@@ -22,9 +22,9 @@
 #include <string>
 #include <vector>
 #include "ascii_view.hpp"
-#include "resort.hpp"
+#include "analysis/resort.hpp"
 #include "synth_terrain.hpp"
-#include "terrain_grid.hpp"
+#include "analysis/terrain_grid.hpp"
 
 using namespace std;
 

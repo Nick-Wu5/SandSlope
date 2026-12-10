@@ -1,7 +1,7 @@
-#include "overlay.hpp"
+#include "render/overlay.hpp"
 #include <cstddef>
-#include "calibration.hpp"
-#include "util.hpp"
+#include "sensor/calibration.hpp"
+#include "render/util.hpp"
 
 using namespace std;
 using namespace glm;

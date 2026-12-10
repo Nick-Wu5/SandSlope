@@ -1,4 +1,4 @@
-#include "terrain_grid.hpp"
+#include "analysis/terrain_grid.hpp"
 #include <iostream>
 
 using namespace std;

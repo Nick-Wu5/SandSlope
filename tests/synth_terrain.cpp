@@ -3,7 +3,7 @@
 #include <cmath>
 #include <functional>
 #include <random>
-#include "terrain_grid.hpp"
+#include "analysis/terrain_grid.hpp"
 
 using namespace std;
 

@@ -27,13 +27,13 @@ target_include_directories(glad PUBLIC external/glad/include)
 
 add_executable(SandSlope
     src/main.cpp
-    src/util.cpp
-    src/kinect.cpp
-    src/terrain.cpp
-    src/calibration.cpp
-    src/terrain_grid.cpp
-    src/resort.cpp
-    src/overlay.cpp)
+    src/sensor/kinect.cpp
+    src/sensor/terrain.cpp
+    src/sensor/calibration.cpp
+    src/analysis/terrain_grid.cpp
+    src/analysis/resort.cpp
+    src/render/overlay.cpp
+    src/render/util.cpp)
 target_include_directories(SandSlope PRIVATE src)
 target_link_libraries(SandSlope PRIVATE
     OpenGL::GL glfw glm::glm glad PkgConfig::FREENECT)
@@ -49,7 +49,7 @@ add_executable(resort_test
     tests/resort_test.cpp
     tests/synth_terrain.cpp
     tests/ascii_view.cpp
-    src/resort.cpp)
+    src/analysis/resort.cpp)
 target_include_directories(resort_test PRIVATE src)
 target_link_libraries(resort_test PRIVATE glm::glm)
 

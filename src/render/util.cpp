@@ -2,7 +2,7 @@
 #include <sstream>
 #include <fstream>
 #include <vector>
-#include "util.hpp"
+#include "render/util.hpp"
 using namespace std;
 
 static GLuint compileShader(GLenum type, const string &filename) {

@@ -3,8 +3,8 @@
 
 #include <glm/glm.hpp>
 #include <vector>
-#include "calibration.hpp"
-#include "terrain.hpp"
+#include "sensor/calibration.hpp"
+#include "sensor/terrain.hpp"
 
 // Terrain grid, laid out over the projected image in screen uv (0..1 across the projector frame).
 // Cell (0,0) is bottom-left, like screen uv. Because the grid lives in screen space, anything drawn
