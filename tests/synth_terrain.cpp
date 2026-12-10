@@ -13,7 +13,7 @@ namespace synth {
 // so the synthetic shapes look like something you could actually build in the box.
 static const float FLAT_NOISE_MM       = 1.0f;	// Uniform noise amplitude on the flat terrain
 // Every other shape gets this much noise too. Real sand is never perfectly smooth: even after the terrain
-// grid's blur, neighboring cells differ by a fraction of a mm. That matters for the flood (resort.cpp),
+// grid's blur, neighboring cells differ by a fraction of a mm. That matters for the flood (bases.cpp),
 // which follows each cell's lowest neighbor; on a perfectly smooth formula, neighbors along a contour tie
 // exactly and the queue's push order decides instead of the terrain.
 static const float SURFACE_NOISE_MM    = 0.5f;

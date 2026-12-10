@@ -22,6 +22,8 @@
 #include <string>
 #include <vector>
 #include "ascii_view.hpp"
+#include "analysis/bases.hpp"
+#include "analysis/grid_utils.hpp"
 #include "analysis/resort.hpp"
 #include "synth_terrain.hpp"
 #include "analysis/terrain_grid.hpp"
@@ -377,8 +379,8 @@ static void testBases() {
 	ResortAnalysis prev;
 	prev.bases.push_back({ cell(0, 64), 500.0f, {} });
 	check(!hadBaseNear(nullptr, cell(0, 64)), "no previous result: nothing was there");
-	check(hadBaseNear(&prev, cell(0, 70)), "6 cells (28 mm) from last rebuild's base: same base");
-	check(!hadBaseNear(&prev, cell(0, 80)), "16 cells (75 mm) from last rebuild's base: a new one");
+	check(hadBaseNear(&prev.bases, cell(0, 70)), "6 cells (28 mm) from last rebuild's base: same base");
+	check(!hadBaseNear(&prev.bases, cell(0, 80)), "16 cells (75 mm) from last rebuild's base: a new one");
 
 	// Build a terrain's result from scratch (no previous result) and describe its bases
 	const vector<int> ring = perimeterRing();
