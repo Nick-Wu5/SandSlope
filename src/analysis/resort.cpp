@@ -32,6 +32,15 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 	result->summits = findSummits(h, GRID_W, GRID_H, CELL_W_MM, CELL_H_MM, &result->debug.summits);
 	result->debug.summitsMs = chrono::duration<double, milli>(chrono::steady_clock::now() - summitsStart).count();
 
+	// ---- Phase 5: runs (summits down to bases) ----
+	// Needs both: with no bases the search reaches nothing and with no summits there are no starts, so either way
+	// there are simply no runs (no special case needed).
+	const auto runsStart = chrono::steady_clock::now();
+	result->debug.runSearch = searchFromBases(h, result->bases);
+	result->debug.rawRuns = traceRawRuns(h, result->debug.runSearch, result->summits, result->bases);
+	result->debug.chosenRuns = chooseResortRuns(result->debug.rawRuns, (int)result->summits.size());
+	result->debug.runsMs = chrono::duration<double, milli>(chrono::steady_clock::now() - runsStart).count();
+
 	return result;
 }
 

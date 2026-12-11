@@ -607,6 +607,10 @@ void testChoose(const string &name) {
 	check(noSameFace, "no two chosen runs from one summit are on the same face");
 	check(keptOverlap <= kMaxRunOverlap, "no two chosen runs (any summits) overlap more than kMaxRunOverlap");
 	check(chooseResortRuns(raw, (int)result->summits.size()) == chosen, "choosing twice gives the same runs");
+	// Step 5: the result carries these same runs (it's what the Resort view draws and the app logs)
+	bool sameAsResult = result->debug.chosenRuns == chosen && result->debug.rawRuns.size() == raw.size();
+	for (size_t k = 0; sameAsResult && k < raw.size(); k++) sameAsResult = result->debug.rawRuns[k].cells == raw[k].cells;
+	check(sameAsResult, "buildResortAnalysis carries the same raw and chosen runs");
 
 	if (name == "flat") check(chosen.empty(), "flat: no runs");
 	if (name == "cone") check(chosenSlots[0] == vector<int>({ 0, 2, 4 }), "cone: slots 0, 2, 4 (120 deg apart)");

@@ -73,6 +73,12 @@ const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
 // makes it a different shape from an outlet, readable from a few feet away; the overlay's ring line is thin
 // (3 px), so the dot carries the visibility and the ring the shape.
 const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f;
+// Raw runs (Phase 5 Step 5, debug only): plain thin lines through the cell centers, one color per summit, so you
+// can tell which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
+// magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
+const vec3 RUN_RGB[6] = { vec3(1.0f, 0.95f, 0.1f), vec3(0.25f, 1.0f, 0.3f), vec3(0.1f, 0.95f, 0.95f),
+						  vec3(1.0f, 1.0f, 1.0f), vec3(1.0f, 0.2f, 0.2f), vec3(0.6f, 0.4f, 1.0f) };	// Yellow, green, cyan, white, red, violet
+const float RUN_LINE_MM = 4.0f;		// About one cell wide (4.7 x 4.7 mm cells): thin, but readable from a step back
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -124,6 +130,7 @@ void paintDrainageLayer(vector<u8vec4> &image);
 void paintBaseRegionLayer(vector<u8vec4> &image);
 void addBaseOutletLayer();
 void addSummitLayer();
+void addRunLayer();
 void logGridSize();
 void logResort(double buildMs);
 void saveGrid();
@@ -537,6 +544,47 @@ void logResort(double buildMs) {
 			  << distance(p, mmOf(resort->summits[by].idx)) << " mm from #" << by + 1;
 	}
 	cerr << nline.str() << endl;
+
+	// Runs: a total line, then one per summit, e.g.
+	// "Runs (Phase 5, 2.6 ms): 5 kept of 11 traced; 96 of 20480 cells unreached (0.5%)"
+	// "  #1: 6/6 starts reach a base; kept slots 0, 2, 4 -- 0: 412 mm (fall line 80) to base 1; 2: ..."
+	// Numbers to tune with:
+	//  - starts that reach a base, and unreached cells: low counts on a pile mean kMaxRunSlopeDeg is too strict
+	//    for real sand (or kMaxClimbMm too tight for its noise)
+	//  - fall line under 80 mm: it stopped on a local dip (noise, or a cliff step) before kLeadInMm
+	//  - a run much longer than the straight line to its base: it wandered to avoid steepness (kSteepPenalty)
+	const auto &rawRuns = resort->debug.rawRuns;
+	const auto &chosen = resort->debug.chosenRuns;
+	const int unreached = countUnreached(resort->debug.runSearch);
+	ostringstream rline;
+	rline << fixed << setprecision(1) << "Runs (Phase 5, " << resort->debug.runsMs << " ms): " << chosen.size()
+		  << " kept of " << rawRuns.size() << " traced; " << unreached << " of " << GRID_W * GRID_H
+		  << " cells unreached (" << 100.0f * unreached / (GRID_W * GRID_H) << "%)";
+	if (resort->bases.empty()) rline << " -- no bases, so no runs";
+	cerr << rline.str() << endl;
+
+	int keptBefore = 0;		// Runs kept from taller summits: tells "cap reached" apart from "all overlapped"
+	for (int si = 0; si < (int)resort->summits.size(); si++) {
+		int reached = 0;
+		for (const RawRun &r : rawRuns) reached += r.summitIdx == si;
+		vector<int> mine;	// This summit's kept runs (indices into rawRuns), in slot order
+		for (int k : chosen) if (rawRuns[k].summitIdx == si) mine.push_back(k);
+
+		ostringstream sl;
+		sl << fixed << setprecision(0) << "  #" << si + 1 << ": " << reached << "/" << kStartSlots
+		   << " starts reach a base; kept ";
+		if (mine.empty())
+			sl << "none (" << (keptBefore >= kMaxRunsTotal ? "cap reached" : reached == 0 ? "no start reaches a base"
+							   : "every run overlaps one already kept") << ")";
+		for (size_t k = 0; k < mine.size(); k++) sl << (k == 0 ? "slots " : ", ") << rawRuns[mine[k]].slot;
+		for (size_t k = 0; k < mine.size(); k++) {
+			const RawRun &r = rawRuns[mine[k]];
+			sl << (k == 0 ? " -- " : "; ") << r.slot << ": " << r.lengthMm() << " mm (fall line "
+			   << r.arcMm[r.leadInCells - 1] << ") to base " << r.baseId + 1;
+		}
+		cerr << sl.str() << endl;
+		keptBefore += (int)mine.size();
+	}
 }
 
 // ---- Resort view (R) ---------------------------------------------------------------------------
@@ -561,9 +609,9 @@ void addResortView() {
 	}
 	overlay.addImage();
 
+	addRunLayer();			// Phase 5. First of the markers, so the outlet and summit dots stay on top where runs end
 	addBaseOutletLayer();	// Phase 3
 	addSummitLayer();		// Phase 4
-	// Phase 5: addRunLayer() goes here
 }
 
 // Drainage (Phase 3): every cell tinted by the base its sand drains out through, gray if it drains to neither
@@ -603,6 +651,21 @@ void addSummitLayer() {
 		overlay.addRing(uv, SUMMIT_RING_MM, vec4(SUMMIT_RGB, 1.0f));
 		overlay.addDot(uv, SUMMIT_RIM_MM, vec4(1.0f));
 		overlay.addDot(uv, SUMMIT_DOT_MM, vec4(SUMMIT_RGB, 1.0f));
+	}
+}
+
+// Runs (Phase 5, Step 5): each chosen raw run as a plain line through its cell centers, in its summit's color.
+// Raw on purpose: this is how the search itself sees the sand, before Step 6 smooths it. One short strip per step,
+// plus a dot at each cell so the 45-degree turns don't leave notches between square strip ends.
+void addRunLayer() {
+	for (int k : resort->debug.chosenRuns) {
+		const RawRun &r = resort->debug.rawRuns[k];
+		const vec4 color(RUN_RGB[r.summitIdx % 6], 1.0f);
+		auto uvOf = [](int idx) { const ivec2 c = TerrainGrid::cellOf(idx); return TerrainGrid::cellCenterUV(c.x, c.y); };
+		for (size_t i = 0; i < r.cells.size(); i++) {
+			overlay.addDot(uvOf(r.cells[i]), 0.5f * RUN_LINE_MM, color);
+			if (i > 0) overlay.addStrip(uvOf(r.cells[i - 1]), uvOf(r.cells[i]), RUN_LINE_MM, color);
+		}
 	}
 }
 

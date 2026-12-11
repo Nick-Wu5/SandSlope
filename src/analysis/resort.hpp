@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 #include "analysis/bases.hpp"
+#include "analysis/runs.hpp"
 #include "analysis/summits.hpp"
 #include "analysis/terrain_grid.hpp"
 
@@ -14,7 +15,7 @@
 //   grid_utils.hpp   helpers shared by the phases (neighbors, perimeter ring, slope)
 //   bases.hpp        Phase 3: base areas, where the sand drains out over the box edge
 //   summits.hpp      Phase 4: summits, the peaks that runs start from and lifts go up to
-//   runs.hpp         Phase 5: ski runs from the summits down to the bases (not wired in yet)
+//   runs.hpp         Phase 5: ski runs from the summits down to the bases
 // No GL or Kinect anywhere in the analysis: it has no use for them, and leaving them out lets resort_test
 // run it on synthetic terrain without a window or a sensor.
 
@@ -32,6 +33,12 @@ struct ResortAnalysis {
 													// candidates[k] (so candidates[k] holds base k's window)
 		SummitDebug summits;		// Summit candidates that were rejected (low relief) or merged
 		double summitsMs = 0.0;		// Time findSummits took (Phase 4 alone), for the log
+		// Phase 5. Until Step 7 adds the finished runs to the result, the raw cell paths are the only runs there are:
+		// the Resort view draws the chosen ones as plain lines, and the log reports on all of them.
+		RunSearch runSearch;			// Per cell: cost, next step toward a base, high-water mark (see searchFromBases)
+		std::vector<RawRun> rawRuns;	// Every start that reached a base, by summit then slot (see traceRawRuns)
+		std::vector<int> chosenRuns;	// The runs kept: indices into rawRuns, by summit then slot (see chooseResortRuns)
+		double runsMs = 0.0;			// Time Phase 5 took (search + trace + choose), for the log
 	} debug;
 };
 

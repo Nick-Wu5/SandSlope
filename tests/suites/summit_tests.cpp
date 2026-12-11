@@ -384,7 +384,7 @@ void testSummits(const string &name) {
 	const double buildMs = chrono::duration<double, milli>(chrono::steady_clock::now() - t0).count();
 
 	printf("\n--- through findSummits and buildResortAnalysis ---\n");
-	printf("time: findSummits (Phase 4 alone) %.2f ms; buildResortAnalysis (Phases 3 + 4) %.2f ms\n", findMs, buildMs);
+	printf("time: findSummits (Phase 4 alone) %.2f ms; buildResortAnalysis (Phases 3 to 5) %.2f ms\n", findMs, buildMs);
 	for (size_t k = 0; k < result->summits.size(); k++) {
 		const Summit &s = result->summits[k];
 		const glm::ivec2 p = TerrainGrid::cellOf(s.idx);
