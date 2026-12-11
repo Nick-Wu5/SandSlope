@@ -83,7 +83,8 @@ To check both settings, press **G** outside calibration mode:
 
 | Key     | Action                                                   |
 | ------- | -------------------------------------------------------- |
-| Space   | Toggle camera / height map view                          |
+| Space   | Toggle camera snapshot (full frame) / height map view    |
+| F       | Camera view: retake the snapshot                         |
 | - / =   | Tighter / wider contour spacing                          |
 | L       | Toggle contour lines                                     |
 | D       | Toggle raw / stable height map (debug)                   |

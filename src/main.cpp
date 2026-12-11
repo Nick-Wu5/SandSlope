@@ -88,7 +88,7 @@ const float CORNER_STEP = 0.002f;	// Corner nudge per arrow press (screen uv, ~2
 const float COARSE_MULT = 10.0f;	// Shift + arrow multiplier
 const float CALIB_MARKER_RADIUS_MM = 35.0f;	// Ring on the selected corner (only a quarter of it is on screen)
 
-// Calibration shows a frozen camera snapshot: projecting the live camera image would let the camera
+// The camera view (calibration and Space) shows a frozen snapshot: projecting the live camera image would let the camera
 // film its own projection (recursive video feedback). The snapshot is taken after projecting black
 // for a moment, so the camera sees only the sand and its auto-exposure settles on it.
 enum SnapState { SNAP_NONE, SNAP_BLANKING, SNAP_FROZEN };
@@ -360,18 +360,22 @@ void render() {
 	// the normal view back exactly. Not in calibration mode, which needs the camera image.
 	const bool resortActive = showResortView && !calibrating;
 	const int drawViewmode = resortActive ? 1 : viewmode;
-	if (calibrating && snapState != SNAP_FROZEN) {
-		// Taking a snapshot: project nothing (the frame was already cleared to black) and throw away
-		// camera frames that may still show the projection, then freeze the first clean one
-		if (glfwGetTime() - snapStart < SNAP_BLANK_SEC) {
-			if (kinect) kinect->getColor(colorData);
-			return;
+	// Every camera view (calibration and Space) shows a frozen snapshot, never the live feed
+	if (drawViewmode != 0) {
+		snapState = SNAP_NONE;	// Not shown: the next camera view takes a fresh snapshot
+	} else {
+		if (snapState == SNAP_NONE) startSnapshot();
+		if (snapState != SNAP_FROZEN) {
+			// Taking a snapshot: project nothing (the frame was already cleared to black) and throw away
+			// camera frames that may still show the projection, then freeze the first clean one
+			if (glfwGetTime() - snapStart < SNAP_BLANK_SEC) {
+				if (kinect) kinect->getColor(colorData);
+				return;
+			}
+			if (!kinectGetColor()) return;	// Wait for the first frame after blanking
+			snapState = SNAP_FROZEN;
+			cerr << "Camera snapshot taken (F = retake)" << endl;
 		}
-		if (!kinectGetColor()) return;	// Wait for the first frame after blanking
-		snapState = SNAP_FROZEN;
-		cerr << "Calibration snapshot taken (F = retake)" << endl;
-	} else if (!calibrating && drawViewmode == 0) {
-		kinectGetColor();	// Live camera view outside calibration
 	}
 
 	// Get ready to draw
@@ -710,8 +714,7 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 					"H/V flip, R rotate, F retake snapshot, Backspace reset, S save, C exit" << endl;
 			calib.print();
 		} else {
-			viewmode = viewmodeBeforeCalib;
-			snapState = SNAP_NONE;
+			viewmode = viewmodeBeforeCalib;	// Back to the camera view keeps the snapshot; render() drops it otherwise
 			updateTerrainRegion();	// The projected area may have moved
 			terrainGrid.invalidate();	// New mapping, same terrain version: resample the grid once calm
 			cerr << "Calibration mode off (press S in calibration mode to save)" << endl;
@@ -721,7 +724,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 		glfwSetWindowShouldClose(window, GLFW_TRUE);
 		break;
 	case GLFW_KEY_SPACE:
-		viewmode = !viewmode;	// Toggle color / height map
+		viewmode = !viewmode;	// Toggle camera snapshot / height map (render() takes the snapshot)
+		break;
+	case GLFW_KEY_F:	// Retake the camera snapshot (calibration mode handles F itself)
+		if (viewmode == 0) startSnapshot();
 		break;
 	case GLFW_KEY_EQUAL:	// Wider contour spacing (fewer lines)
 	case GLFW_KEY_MINUS:	// Tighter contour spacing (more lines)
