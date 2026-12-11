@@ -51,13 +51,19 @@ target_compile_definitions(SandSlope PRIVATE
 # the grid constants from src/ headers (glm is header-only), so it runs without the sandbox.
 add_executable(resort_test
     tests/resort_test.cpp
-    tests/synth_terrain.cpp
-    tests/ascii_view.cpp
+    tests/suites/terrain_tests.cpp
+    tests/suites/grid_tests.cpp
+    tests/suites/base_tests.cpp
+    tests/suites/summit_tests.cpp
+    tests/suites/run_tests.cpp
+    tests/support/test_support.cpp
+    tests/support/synth_terrain.cpp
+    tests/support/ascii_view.cpp
     src/analysis/grid_utils.cpp
     src/analysis/bases.cpp
     src/analysis/summits.cpp
     src/analysis/runs.cpp
     src/analysis/resort.cpp)
-target_include_directories(resort_test PRIVATE src)
+target_include_directories(resort_test PRIVATE src tests)
 target_link_libraries(resort_test PRIVATE glm::glm)
 
