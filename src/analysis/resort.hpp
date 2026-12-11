@@ -14,6 +14,7 @@
 //   grid_utils.hpp   helpers shared by the phases (neighbors, perimeter ring, slope)
 //   bases.hpp        Phase 3: base areas, where the sand drains out over the box edge
 //   summits.hpp      Phase 4: summits, the peaks that runs start from and lifts go up to
+//   runs.hpp         Phase 5: ski runs from the summits down to the bases (not wired in yet)
 // No GL or Kinect anywhere in the analysis: it has no use for them, and leaving them out lets resort_test
 // run it on synthetic terrain without a window or a sensor.
 

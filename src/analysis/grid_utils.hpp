@@ -1,14 +1,42 @@
 #ifndef GRID_UTILS_HPP
 #define GRID_UTILS_HPP
 
+#include <cstdint>
 #include <glm/glm.hpp>
+#include <queue>
 #include <vector>
 #include "analysis/terrain_grid.hpp"
 
 // Small helpers over the terrain grid's per-cell arrays, shared by every phase of the resort analysis
-// (bases now; summits and runs later). Arrays use the terrain grid's layout: GRID_W x GRID_H cells,
+// (bases, summits, runs). Arrays use the terrain grid's layout: GRID_W x GRID_H cells,
 // row-major, cell (0,0) at the bottom-left of the box (see TerrainGrid::cellIndex / cellOf).
 // No GL or Kinect here, so resort_test can use them on synthetic terrain.
+
+// ---- Min-priority queue -----------------------------------------------------------------------
+// Used by the bases' flood (key = water level) and the runs' search (key = cost to reach a base).
+
+// One queue entry: a cell waiting to be processed with key z (a height, or a cost).
+// order is a push counter; it breaks ties between equal keys (see Higher).
+struct PQCell {
+	float z;
+	uint32_t order;
+	int idx;
+};
+
+// std::priority_queue keeps the "largest" element on top, where "largest" means: a is below b
+// whenever the comparator says compare(a, b) is true. The default comparator is std::less, so the
+// biggest value comes out first (a max-heap). This comparator says a ranks below b when a is HIGHER,
+// so the lowest key rises to the top instead (a min-heap). On equal keys, the entry pushed later
+// ranks lower, so equal keys come out first-in, first-out.
+struct Higher {
+	bool operator()(const PQCell &a, const PQCell &b) const {
+		return a.z != b.z ? a.z > b.z : a.order > b.order;
+	}
+};
+
+using MinPQ = std::priority_queue<PQCell, std::vector<PQCell>, Higher>;
+
+// ---- Grid helpers -----------------------------------------------------------------------------
 
 // Writes the 8-connected neighbors of cell idx that lie inside the grid to out (always in the same
 // order: row below, same row, row above, left to right) and returns how many there are:

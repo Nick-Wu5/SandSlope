@@ -18,6 +18,11 @@ struct Marker {
 	char ch;
 };
 
+// Draw a path (e.g. a ski run's cells, in order) as markers: one marker per cell, all with character ch, appended
+// to markers. Use one letter per path (A, B, C, ...). A character covers several cells, so a path prints as a
+// chain of its letter, and where paths cross or merge the one appended LATER shows.
+void addPath(std::vector<Marker> &markers, const std::vector<int> &cells, char ch);
+
 // Heights as shade characters, ' ' (lowest) to '@' (highest), over a fixed mm range.
 // The range is fixed rather than taken from the grid's own min and max, so flat sand with 1 mm of noise
 // prints as flat instead of being stretched into the full ramp.

@@ -33,6 +33,10 @@ static void printBlocks(int w, int hgt, const function<char(int, int, int, int)>
 	cout << edge << '\n';
 }
 
+void addPath(vector<Marker> &markers, const vector<int> &cells, char ch) {
+	for (int idx : cells) markers.push_back({ idx, ch });
+}
+
 void printHeights(const vector<float> &h, int w, int hgt, float lowMM, float highMM, const vector<Marker> &markers) {
 	// Per cell: 1 + the position of the last marker on it in the list, or 0 for none. Storing the list
 	// position (not the character) lets a block pick the marker that came latest, whichever cell it's on.

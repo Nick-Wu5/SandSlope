@@ -1,6 +1,7 @@
 #include "analysis/bases.hpp"
 #include <algorithm>
 #include <cmath>
+#include <queue>
 
 using namespace std;
 using namespace glm;

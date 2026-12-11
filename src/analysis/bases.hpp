@@ -1,8 +1,6 @@
 #ifndef BASES_HPP
 #define BASES_HPP
 
-#include <cstdint>
-#include <queue>
 #include <vector>
 #include "analysis/grid_utils.hpp"
 #include "analysis/params.hpp"
@@ -10,29 +8,6 @@
 // Phase 3, base areas: where the sand drains out over the box edge, found with a Priority-Flood from the
 // border, scored by the volume of sand draining through each stretch of edge.
 // Per-cell arrays use the terrain grid's layout (see grid_utils.hpp). No GL or Kinect.
-
-// ---- Min-priority queue -----------------------------------------------------------------------
-
-// One queue entry: a cell waiting to be processed at height z.
-// order is a push counter; it breaks ties between equal heights (see Higher).
-struct PQCell {
-	float z;
-	uint32_t order;
-	int idx;
-};
-
-// std::priority_queue keeps the "largest" element on top, where "largest" means: a is below b
-// whenever the comparator says compare(a, b) is true. The default comparator is std::less, so the
-// biggest value comes out first (a max-heap). This comparator says a ranks below b when a is HIGHER,
-// so the lowest cell rises to the top instead (a min-heap). On equal heights, the entry pushed later
-// ranks lower, so equal heights come out first-in, first-out.
-struct Higher {
-	bool operator()(const PQCell &a, const PQCell &b) const {
-		return a.z != b.z ? a.z > b.z : a.order > b.order;
-	}
-};
-
-using MinPQ = std::priority_queue<PQCell, std::vector<PQCell>, Higher>;
 
 // ---- Drainage ---------------------------------------------------------------------------------
 
