@@ -20,6 +20,11 @@
 //   ./build/resort_test slope                                           slope helper on known flank angles
 //   ./build/resort_test pq                                              min-priority queue order and tie-break
 //   ./build/resort_test grid                                            8-neighbor and perimeter ring helpers
+//   ./build/resort_test gridfile                                        saving and loading a grid (Shift+G files)
+//
+// Real sand: wherever a command takes a terrain name, it also takes the path of a grid saved from the app with
+// Shift+G (a .txt file in tests/grids/), e.g.  ./build/resort_test choose tests/grids/grid_20261210-153000_v6754.txt
+// Checks tied to one synthetic terrain (by name) are skipped; the general ones still run.
 //
 // Each check prints PASS or FAIL; the exit code is the number of failures.
 //
@@ -47,8 +52,9 @@ int main(int argc, char **argv) {
 			for (const string &name : SUMMIT_TERRAINS) showTerrain(name, withPrint);
 		else if (which == "runs")
 			for (const string &name : RUN_TERRAINS) showRunTerrain(name);
-		else if (which == "steepgentle" || which == "cliffcone" || which == "pitcone")
-			showRunTerrain(which);	// The new Phase 5 terrains show with their bases and summits
+		else if (which == "steepgentle" || which == "cliffcone" || which == "pitcone" ||
+				 (which.size() > 4 && which.substr(which.size() - 4) == ".txt"))
+			showRunTerrain(which);	// The Phase 5 terrains and saved grids show with their bases and summits
 		else
 			showTerrain(which, withPrint);
 	} else if (cmd == "flood" && argc > 2) {
@@ -115,6 +121,8 @@ int main(int argc, char **argv) {
 		testPriorityQueue();
 	} else if (cmd == "grid") {
 		testGridHelpers();
+	} else if (cmd == "gridfile") {
+		testGridFile();
 	} else {
 		cout << "usage: resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
 				"       resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>\n"
@@ -122,7 +130,8 @@ int main(int argc, char **argv) {
 				"       resort_test terrain <steepgentle|cliffcone|pitcone|runs>\n"
 				"       resort_test search|rawruns|choose <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all>\n"
 				"       resort_test choose rules\n"
-				"       resort_test bases | disk | merge | slope | labels | paths | pq | grid\n";
+				"       resort_test <command> tests/grids/<saved grid>.txt   (a grid saved with Shift+G, in place of a name)\n"
+				"       resort_test bases | disk | merge | slope | labels | paths | pq | grid | gridfile\n";
 		return 1;
 	}
 	cout << '\n' << (failures ? to_string(failures) + " check(s) FAILED" : "all checks passed") << '\n';

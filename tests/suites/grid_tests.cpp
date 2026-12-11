@@ -5,12 +5,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <queue>
 #include <random>
 #include <set>
 #include <string>
 #include <vector>
+#include "analysis/grid_file.hpp"
 #include "analysis/grid_utils.hpp"
 #include "analysis/terrain_grid.hpp"
 #include "support/synth_terrain.hpp"
@@ -140,4 +143,31 @@ void testSlope() {
 		printf("%-5s base sand (noise %s): mean %.1f deg, worst %.1f deg\n", name,
 			   string(name) == "flat" ? "+-1 mm" : "+-0.5 mm", sum / n, worst);
 	}
+}
+
+// Saved grids (Shift+G in the app): a grid written and read back must be bit for bit the same, or a replay in
+// resort_test wouldn't give the result the app had
+void testGridFile() {
+	cout << "\n=== saved grid file ===\n";
+	vector<float> h, back;
+	synth::byName("piles20", h);	// Noisy, so its heights have every decimal digit a real grid has
+	const string path = (std::filesystem::temp_directory_path() / "sandslope_grid_test.txt").string();
+	check(saveGridHeights(path, h, 1234), "saved to " + path);
+
+	int version = -1;
+	string error;
+	check(loadGridHeights(path, back, &version, error) && back == h && version == 1234,
+		  "read back: every height bit for bit the same, and the version");
+	vector<float> viaName;
+	check(synth::byName(path, viaName) && viaName == h, "a .txt path works wherever a terrain name does");
+
+	// A file that isn't a saved grid, or one cut short, is refused with a reason (not read as zeros)
+	{ std::ofstream(path) << "hello\n"; }
+	check(!loadGridHeights(path, back, nullptr, error), "not a saved grid: refused (" + error + ")");
+	{ std::ofstream(path) << "SandSlope terrain grid\nsize " << GRID_W << ' ' << GRID_H << " cell 1 1 mm\nversion 3\n1 2 3\n"; }
+	check(!loadGridHeights(path, back, nullptr, error), "cut short: refused (" + error + ")");
+	{ std::ofstream(path) << "SandSlope terrain grid\nsize 80 64 cell 1 1 mm\nversion 3\n"; }
+	check(!loadGridHeights(path, back, nullptr, error), "wrong size: refused (" + error + ")");
+	check(!loadGridHeights(path + ".missing", back, nullptr, error), "missing file: refused (" + error + ")");
+	std::filesystem::remove(path);
 }

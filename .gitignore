@@ -73,3 +73,6 @@ Testing/
 
 # Calibration
 calibration.txt
+
+# Terrain grids saved from the app with Shift+G (scratch; copy one to tests/data/ to keep it as a test terrain)
+tests/grids/

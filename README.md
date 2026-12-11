@@ -89,6 +89,7 @@ To check both settings, press **G** outside calibration mode:
 | L       | Toggle contour lines                                     |
 | D       | Toggle raw / stable height map (debug)                   |
 | G       | Toggle terrain grid markers (debug)                      |
+| Shift+G | Save the analyzed grid to tests/grids/ (for resort_test) |
 | R       | Toggle Resort view (debug): bases and summits on gray    |
 | Shift+R | Resort view: toggle the drainage tint                    |
 | C       | Toggle calibration mode                                  |

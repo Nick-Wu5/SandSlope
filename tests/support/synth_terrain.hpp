@@ -41,7 +41,8 @@ std::vector<float> pitCone();
 void addFingerprint(std::vector<float> &h, float xMM, float yMM);
 
 // The generator called name ("flat", "cone", "ridge", "crater", "bump", "piles20", "piles10" (twoPiles 200 / 100 mm),
-// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone"); returns false if there is none
+// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone"); returns false if there is none.
+// A name ending in .txt is a grid saved from the app (Shift+G), loaded from that path instead.
 bool byName(const std::string &name, std::vector<float> &out);
 
 }

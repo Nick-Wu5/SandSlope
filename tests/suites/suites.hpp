@@ -15,6 +15,7 @@ void showPaths();
 void testPriorityQueue();
 void testGridHelpers();
 void testSlope();
+void testGridFile();
 
 // base_tests.cpp: Phase 3, bases
 void testFlood(const std::string &name, bool withPrint);

@@ -36,6 +36,7 @@ add_executable(SandSlope
     src/analysis/summits.cpp
     src/analysis/runs.cpp
     src/analysis/resort.cpp
+    src/analysis/grid_file.cpp
     src/render/overlay.cpp
     src/render/util.cpp)
 target_include_directories(SandSlope PRIVATE src)
@@ -63,7 +64,8 @@ add_executable(resort_test
     src/analysis/bases.cpp
     src/analysis/summits.cpp
     src/analysis/runs.cpp
-    src/analysis/resort.cpp)
+    src/analysis/resort.cpp
+    src/analysis/grid_file.cpp)
 target_include_directories(resort_test PRIVATE src tests)
 target_link_libraries(resort_test PRIVATE glm::glm)
 

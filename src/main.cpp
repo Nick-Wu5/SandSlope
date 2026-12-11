@@ -5,6 +5,8 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <algorithm>
 #include <chrono>
+#include <ctime>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -15,6 +17,7 @@
 #include "sensor/terrain.hpp"
 #include "sensor/calibration.hpp"
 #include "analysis/terrain_grid.hpp"
+#include "analysis/grid_file.hpp"
 #include "analysis/resort.hpp"
 #include "render/overlay.hpp"
 
@@ -123,6 +126,7 @@ void addBaseOutletLayer();
 void addSummitLayer();
 void logGridSize();
 void logResort(double buildMs);
+void saveGrid();
 
 int main() {
 	if (!glfwInit()) {
@@ -602,6 +606,26 @@ void addSummitLayer() {
 	}
 }
 
+// Save the grid the current resort analysis was built from, to replay in resort_test (any command that takes a
+// terrain name takes the file's path). The grid, not the live sand: it's what the on-screen result and the last
+// log lines describe. Each save gets a new file, named by time so saves from different runs never collide.
+void saveGrid() {
+	if (terrainGrid.empty()) { cerr << "No terrain grid yet (it's built on the first calm rebuild)" << endl; return; }
+	const string dir = PROJECT_DIR "tests/grids/";	// Ignored by git: saves are scratch
+	error_code ec;
+	filesystem::create_directories(dir, ec);	// Fine if it already exists; a real failure shows up as the save failing
+
+	char stamp[32];
+	const time_t now = time(nullptr);
+	strftime(stamp, sizeof stamp, "%Y%m%d-%H%M%S", localtime(&now));
+	const string path = dir + "grid_" + stamp + "_v" + to_string(terrainGrid.builtVersion()) + ".txt";
+	if (saveGridHeights(path, terrainGrid.heights(), terrainGrid.builtVersion()))
+		cerr << "Saved terrain grid (version " << terrainGrid.builtVersion() << ") to " << path
+			 << "\n  replay: ./build/resort_test choose " << path << endl;
+	else
+		cerr << "Could not save the terrain grid to " << path << endl;
+}
+
 void logGridSize() {
 	cerr << "Terrain grid " << GRID_W << "x" << GRID_H << ", cell " << CELL_W_MM << " x " << CELL_H_MM
 		 << " mm (10 cells = " << 10 * CELL_W_MM << " x " << 10 * CELL_H_MM << " mm)" << endl;
@@ -752,7 +776,8 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 			cerr << "Resort view " << (showResortView ? "on" : "off") << endl;
 		}
 		break;
-	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell)
+	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell); Shift+G: save the grid
+		if (mods & GLFW_MOD_SHIFT) { saveGrid(); break; }
 		showDebugMarkers = !showDebugMarkers;
 		cerr << "Debug markers " << (showDebugMarkers ? "on" : "off") << endl;
 		if (showDebugMarkers) logGridSize();

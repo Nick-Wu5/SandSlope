@@ -3,6 +3,8 @@
 #include <cmath>
 #include <functional>
 #include <random>
+#include <iostream>
+#include "analysis/grid_file.hpp"
 #include "analysis/terrain_grid.hpp"
 
 using namespace std;
@@ -226,6 +228,15 @@ void addFingerprint(vector<float> &h, float xMM, float yMM) {
 }
 
 bool byName(const string &name, vector<float> &out) {
+	// A grid saved from the app (Shift+G) loads by its path, so every command that takes a terrain name can replay
+	// real sand. Told apart from the synthetic names by its .txt ending.
+	if (name.size() > 4 && name.compare(name.size() - 4, 4, ".txt") == 0) {
+		string error;
+		int version = -1;
+		if (!loadGridHeights(name, out, &version, error)) { cout << error << '\n'; return false; }
+		cout << "loaded saved grid " << name << " (terrain version " << version << ")\n";
+		return true;
+	}
 	if (name == "flat")        out = flat();
 	else if (name == "cone")   out = cone();
 	else if (name == "ridge")  out = ridge();
