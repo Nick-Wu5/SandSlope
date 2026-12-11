@@ -3,6 +3,7 @@
 #include <GLFW/glfw3.h>
 #include <glm/glm.hpp>
 #include <glm/gtc/type_ptr.hpp>
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
@@ -49,7 +50,26 @@ TerrainGrid terrainGrid;
 shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on each rebuild (null until the first)
 Overlay overlay;
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
-bool showBaseDebug = false;				// Debug: drainage tint, base regions and outlets; toggle with B
+bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
+bool showDrainage = true;				// Resort view: the drainage tint under everything; toggle with Shift+R
+
+// What the overlay's one image layer holds, so the Resort view repaints it only when it would change: the result
+// it was painted from, and whether the drainage tint was in it
+shared_ptr<const ResortAnalysis> overlayImageFrom;
+bool overlayImageDrainage = false;
+
+// Resort view colors. Each base has one hue for its drainage tint, its region and its outlet, so the three read
+// as one family. Summits get a hue of their own, unlike either base and the gray background.
+const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
+const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to neither base
+const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
+const float REGION_ALPHA = 0.75f;	// Cells in a base's region
+const float OUTLET_RADIUS_MM = 9.0f, OUTLET_RIM_MM = 12.0f;
+const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
+// Summit marker: a filled dot with a white rim (bigger than an outlet's), inside a ring of the same hue. The ring
+// makes it a different shape from an outlet, readable from a few feet away; the overlay's ring line is thin
+// (3 px), so the dot carries the visibility and the ring the shape.
+const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f;
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -96,7 +116,11 @@ void updateTerrain();
 void rebuildAnalysis();
 void updateTerrainRegion();
 void addDebugMarkers();
-void addBaseDebug();
+void addResortView();
+void paintDrainageLayer(vector<u8vec4> &image);
+void paintBaseRegionLayer(vector<u8vec4> &image);
+void addBaseOutletLayer();
+void addSummitLayer();
 void logGridSize();
 void logResort(double buildMs);
 
@@ -330,6 +354,12 @@ void render() {
 	// Terrain is always kept current (the simulation will need it in every view);
 	// the color image is only fetched when it is being shown
 	updateTerrain();
+
+	// The Resort view overrides what the terrain pass draws, for this frame only: plain gray in the height view,
+	// whatever Space selected. Nothing it overrides is changed (viewmode, showContours), so turning it off brings
+	// the normal view back exactly. Not in calibration mode, which needs the camera image.
+	const bool resortActive = showResortView && !calibrating;
+	const int drawViewmode = resortActive ? 1 : viewmode;
 	if (calibrating && snapState != SNAP_FROZEN) {
 		// Taking a snapshot: project nothing (the frame was already cleared to black) and throw away
 		// camera frames that may still show the projection, then freeze the first clean one
@@ -340,7 +370,7 @@ void render() {
 		if (!kinectGetColor()) return;	// Wait for the first frame after blanking
 		snapState = SNAP_FROZEN;
 		cerr << "Calibration snapshot taken (F = retake)" << endl;
-	} else if (!calibrating && viewmode == 0) {
+	} else if (!calibrating && drawViewmode == 0) {
 		kinectGetColor();	// Live camera view outside calibration
 	}
 
@@ -350,16 +380,19 @@ void render() {
 
 	// Activate texture
 	glActiveTexture(GL_TEXTURE0 + 0);
-	glBindTexture(GL_TEXTURE_2D, viewmode == 0 ? colorTex : heightTex);
+	glBindTexture(GL_TEXTURE_2D, drawViewmode == 0 ? colorTex : heightTex);
 
 	// Send uniforms to the terrain shader
-	mat3 xform = calib.homography();	// Screen uv -> Kinect uv
+	// Screen uv -> Kinect uv. The live camera view (Space) shows the whole Kinect frame, upright, rather than
+	// the calibrated crop; calibration mode keeps the crop, since that is what the corners are lined up against
+	const bool fullCameraView = drawViewmode == 0 && !calibrating;
+	mat3 xform = fullCameraView ? Calibration().homography() : calib.homography();
 	glUniformMatrix3fv(uniXform, 1, GL_FALSE, value_ptr(xform));
-	glUniform1i(uniViewmode, viewmode);
+	glUniform1i(uniViewmode, drawViewmode);
 	glUniform2f(uniHeightRange, TERRAIN_BASE_MM - TERRAIN_DIG_DEPTH_MM, TERRAIN_MAX_HEIGHT_MM);	// Deepest dig .. tallest pile (base sand lands mid-ramp)
 	glUniform1f(uniContourSpacing, contourSpacing);
 	glUniform1i(uniShowContours, showContours ? 1 : 0);
-	glUniform1i(uniPlainColor, showBaseDebug ? 1 : 0);	// Elevation colors would compete with the base tint
+	glUniform1i(uniPlainColor, resortActive ? 1 : 0);	// Elevation colors would compete with the tints
 
 	// Draw the textured quad
 	glDrawArrays(GL_TRIANGLES, 0, terrainVcount);
@@ -373,8 +406,8 @@ void render() {
 	overlay.clear();
 	if (calibrating)	// Outline on the selected corner, so the camera image under it stays visible while lining up
 		overlay.addRing(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
-	if (showBaseDebug) addBaseDebug();
-	if (showDebugMarkers) addDebugMarkers();	// After the base tint, so the markers stay on top
+	if (resortActive) addResortView();
+	if (showDebugMarkers) addDebugMarkers();	// After the Resort view, so the grid markers stay on top
 	overlay.draw();
 }
 
@@ -445,48 +478,123 @@ void logResort(double buildMs) {
 		line << (k == 0 ? "; regions " : ", ") << b.cells.size() << "/" << inReach << " cells";
 	}
 	cerr << line.str() << endl;
+
+	// Summits on a line of their own, e.g.
+	// "Summits (Phase 4, 3.4 ms): 2 -- #1 at (276, 304) mm, +108 mm above base sand, relief 108 mm;
+	//  #2 at (480, 304) mm, +93 mm, relief 94 mm; not summits: 68 low relief, 0 merged"
+	// Heights are above base sand (TERRAIN_BASE_MM), like the tests print them; relief is what the threshold
+	// (kSummitMinReliefMm) is compared against, so it's the number to watch when tuning.
+	ostringstream sline;
+	sline << fixed << setprecision(1) << "Summits (Phase 4, " << resort->debug.summitsMs << " ms): "
+		  << resort->summits.size() << setprecision(0);
+	for (size_t k = 0; k < resort->summits.size(); k++) {
+		const Summit &s = resort->summits[k];
+		sline << (k == 0 ? " -- " : "; ") << "#" << k + 1 << " at (" << s.xMm << ", " << s.yMm << ") mm, "
+			  << showpos << s.heightMm - TERRAIN_BASE_MM << noshowpos << " mm above base sand, relief " << s.reliefMm << " mm";
+	}
+	sline << "; not summits: " << resort->debug.summits.lowRelief.size() << " low relief, "
+		  << resort->debug.summits.merged.size() << " merged";
+	cerr << sline.str() << endl;
+
+	// For tuning: what ALMOST became a summit (log only; the Resort view draws final summits only), e.g.
+	// "  near misses: relief 62 mm at (412, 288); relief 41 mm at (130, 505); merged: (480, 304) -> 99 mm from #1"
+	//  - near misses: the 3 low-relief rejections with the most relief, the numbers to compare against
+	//    kSummitMinReliefMm. Only 3, because most rejections are ~1 mm noise bumps on flat sand.
+	//  - merged: every qualifying candidate the merge removed, and how far it was from the summit that absorbed
+	//    it (the nearest one), the number to compare against kSummitMergeRadiusMm.
+	auto mmOf = [](int idx) { return TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)); };
+	vector<SummitCandidate> near = resort->debug.summits.lowRelief;
+	sort(near.begin(), near.end(), [](const SummitCandidate &a, const SummitCandidate &b) {
+		return a.reliefMm != b.reliefMm ? a.reliefMm > b.reliefMm : a.idx < b.idx;	// Most relief first; fixed order on ties
+	});
+	near.resize(std::min<size_t>(near.size(), 3));
+
+	ostringstream nline;
+	nline << fixed << setprecision(0) << "  near misses:";
+	if (near.empty()) nline << " none";
+	for (size_t k = 0; k < near.size(); k++) {
+		const vec2 p = mmOf(near[k].idx);
+		nline << (k == 0 ? " " : "; ") << "relief " << near[k].reliefMm << " mm at (" << p.x << ", " << p.y << ")";
+	}
+	nline << "; merged:";
+	if (resort->debug.summits.merged.empty()) nline << " none";
+	for (size_t k = 0; k < resort->debug.summits.merged.size(); k++) {
+		const SummitCandidate &m = resort->debug.summits.merged[k];
+		size_t by = 0;	// The absorbing summit: the nearest one (always within the merge radius)
+		for (size_t s = 1; s < resort->summits.size(); s++)
+			if (distance(mmOf(m.idx), mmOf(resort->summits[s].idx)) < distance(mmOf(m.idx), mmOf(resort->summits[by].idx)))
+				by = s;
+		const vec2 p = mmOf(m.idx);
+		nline << (k == 0 ? " " : "; ") << "(" << p.x << ", " << p.y << ") -> "
+			  << distance(p, mmOf(resort->summits[by].idx)) << " mm from #" << by + 1;
+	}
+	cerr << nline.str() << endl;
 }
 
-void addBaseDebug() {
-	// Debug view for the base areas: every cell tinted by the base its sand drains to (gray = neither),
-	// each base's region in a stronger tint, and a dot on each outlet. The tint is one color per terrain
-	// grid cell, drawn as the overlay's image layer: rebuilt and uploaded only when the analysis changes,
-	// then drawn each frame as a single full-frame square.
+// ---- Resort view (R) ---------------------------------------------------------------------------
+// The resort analysis on plain gray, one layer per phase. Two kinds of layer:
+//  - per-cell layers (paint...Layer) color grid cells. They are painted, bottom first, into the overlay's one
+//    image, which is repainted only when the result or the drainage toggle changes and is drawn every frame
+//    as a single full-frame square;
+//  - marker layers (add...Layer) add overlay shapes every frame, on top of the image, in call order.
+// Adding a phase means adding its layer function and one call in addResortView. Only final results are drawn
+// (chosen bases, later final summits and runs), never the candidates that lost.
+
+void addResortView() {
 	if (!resort) return;
-	const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
-	const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);
-	const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
-	const float REGION_ALPHA = 0.75f;	// Cells in a base's region
-	const float OUTLET_RADIUS_MM = 9.0f, OUTLET_RIM_MM = 12.0f;
-	const vector<Base> &bases = resort->bases;
 
-	// Holding the result it was built from (not just its address) keeps that result alive, so a later
-	// result can't land at the same address and be mistaken for it
-	static shared_ptr<const ResortAnalysis> imageFrom;
-	if (imageFrom != resort) {
-		const vector<OutletCandidate> &cand = resort->debug.candidates;	// cand[k] has base k's window
-		vector<int> regionOf(GRID_W * GRID_H, -1);
-		for (int k = 0; k < (int)bases.size(); k++)
-			for (int idx : bases[k].cells) regionOf[idx] = k;
-
-		vector<u8vec4> image(GRID_W * GRID_H);		// One pixel per cell, same layout as the grid
-		for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
-			vec4 color = NEITHER_COLOR;
-			for (int k = 0; k < (int)bases.size(); k++)
-				if (inRingWindow(resort->debug.label[idx], cand[k].windowStart, cand[k].windowEnd))
-					color = vec4(BASE_RGB[k], DRAIN_ALPHA);
-			if (regionOf[idx] >= 0) color = vec4(BASE_RGB[regionOf[idx]], REGION_ALPHA);
-			image[idx] = u8vec4(round(color * 255.0f));
-		}
+	if (overlayImageFrom != resort || overlayImageDrainage != showDrainage) {
+		vector<u8vec4> image(GRID_W * GRID_H, u8vec4(0));	// Fully transparent: the gray background shows through
+		if (showDrainage) paintDrainageLayer(image);		// Phase 3, bottom: the backdrop
+		paintBaseRegionLayer(image);						// Phase 3, over the drainage
 		overlay.setImage(image, GRID_W, GRID_H);
-		imageFrom = resort;
+		overlayImageFrom = resort;	// Holding the result (not just its address) keeps a later one from passing for it
+		overlayImageDrainage = showDrainage;
 	}
 	overlay.addImage();
 
-	for (int k = 0; k < (int)bases.size(); k++) {
-		ivec2 o = TerrainGrid::cellOf(bases[k].outletIdx);
-		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RIM_MM, vec4(1.0f));			// White rim
+	addBaseOutletLayer();	// Phase 3
+	addSummitLayer();		// Phase 4
+	// Phase 5: addRunLayer() goes here
+}
+
+// Drainage (Phase 3): every cell tinted by the base its sand drains out through, gray if it drains to neither
+void paintDrainageLayer(vector<u8vec4> &image) {
+	const vector<OutletCandidate> &cand = resort->debug.candidates;	// cand[k] holds base k's window
+	for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
+		vec4 color = NEITHER_COLOR;
+		for (int k = 0; k < (int)resort->bases.size(); k++)
+			if (inRingWindow(resort->debug.label[idx], cand[k].windowStart, cand[k].windowEnd))
+				color = vec4(BASE_RGB[k], DRAIN_ALPHA);
+		image[idx] = u8vec4(round(color * 255.0f));
+	}
+}
+
+// Base regions (Phase 3): the gentle ground at each base, in its base's hue, more opaque than the drainage
+void paintBaseRegionLayer(vector<u8vec4> &image) {
+	for (int k = 0; k < (int)resort->bases.size(); k++)
+		for (int idx : resort->bases[k].cells)
+			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
+}
+
+// Outlets (Phase 3): a dot in the base's hue with a white rim, where its sand drains out over the edge
+void addBaseOutletLayer() {
+	for (int k = 0; k < (int)resort->bases.size(); k++) {
+		ivec2 o = TerrainGrid::cellOf(resort->bases[k].outletIdx);
+		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RIM_MM, vec4(1.0f));
 		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RADIUS_MM, vec4(BASE_RGB[k], 1.0f));
+	}
+}
+
+// Summits (Phase 4): a ring around a white-rimmed dot on each final summit. Only the summits themselves: the
+// rejected and merged candidates stay in the result's debug lists (their counts are in the log), not on screen.
+void addSummitLayer() {
+	for (const Summit &s : resort->summits) {
+		const ivec2 c = TerrainGrid::cellOf(s.idx);
+		const vec2 uv = TerrainGrid::cellCenterUV(c.x, c.y);
+		overlay.addRing(uv, SUMMIT_RING_MM, vec4(SUMMIT_RGB, 1.0f));
+		overlay.addDot(uv, SUMMIT_RIM_MM, vec4(1.0f));
+		overlay.addDot(uv, SUMMIT_DOT_MM, vec4(SUMMIT_RGB, 1.0f));
 	}
 }
 
@@ -629,9 +737,14 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 		showRawHeights = !showRawHeights;
 		cerr << "Showing " << (showRawHeights ? "raw" : "stable") << " heights" << endl;
 		break;
-	case GLFW_KEY_B:	// Debug: base areas (drainage tint, base regions, outlets)
-		showBaseDebug = !showBaseDebug;
-		cerr << "Base debug view " << (showBaseDebug ? "on" : "off") << endl;
+	case GLFW_KEY_R:	// Debug: Resort view; Shift+R: its drainage tint
+		if (mods & GLFW_MOD_SHIFT) {
+			showDrainage = !showDrainage;
+			cerr << "Resort view: drainage tint " << (showDrainage ? "on" : "off") << endl;
+		} else {
+			showResortView = !showResortView;
+			cerr << "Resort view " << (showResortView ? "on" : "off") << endl;
+		}
 		break;
 	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell)
 		showDebugMarkers = !showDebugMarkers;

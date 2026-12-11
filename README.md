@@ -81,13 +81,14 @@ To check both settings, press **G** outside calibration mode:
 
 ### Keys
 
-| Key   | Action                                 |
-| ----- | -------------------------------------- |
-| Space | Toggle camera / height map view        |
-| - / = | Tighter / wider contour spacing        |
-| L     | Toggle contour lines                   |
-| D     | Toggle raw / stable height map (debug) |
-| G     | Toggle terrain grid markers (debug)    |
-| B     | Toggle base areas view (debug)         |
-| C     | Toggle calibration mode                |
-| Esc   | Quit                                   |
+| Key     | Action                                                   |
+| ------- | -------------------------------------------------------- |
+| Space   | Toggle camera / height map view                          |
+| - / =   | Tighter / wider contour spacing                          |
+| L       | Toggle contour lines                                     |
+| D       | Toggle raw / stable height map (debug)                   |
+| G       | Toggle terrain grid markers (debug)                      |
+| R       | Toggle Resort view (debug): bases and summits on gray    |
+| Shift+R | Resort view: toggle the drainage tint                    |
+| C       | Toggle calibration mode                                  |
+| Esc     | Quit                                                     |

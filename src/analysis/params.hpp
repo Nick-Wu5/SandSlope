@@ -32,4 +32,18 @@ constexpr float kBaseMatchRadiusMm = 60.0f;
 // of the slopes, where skiers gather; kBaseRadiusMm is what sets its visible size.
 constexpr float kBaseMaxSlopeDeg = 12.0f;
 
+// ---- Summits (Phase 4) ------------------------------------------------------------------------
+
+// Tunable: the knobs to adjust against real sand.
+constexpr float kSummitMinReliefMm   = 70.0f;	// A summit must stand this far above the lowest cell around it
+constexpr float kSummitMergeRadiusMm = 120.0f;	// Two summits closer than this merge into the higher one
+
+// Fixed: named so the code reads clearly, not meant for tuning.
+// Candidate neighborhood: a summit candidate is the highest cell within this distance. Only needs to be
+// bigger than the blur and noise bumps; the merge radius (tunable, later) does the real thinning.
+constexpr float kSummitPeakRadiusMm = 40.0f;
+// How far around a candidate to look for the low ground it must rise above. Structural: this distance
+// defines what "relief" means, so changing it changes the meaning of the relief threshold too.
+constexpr float kSummitReliefRadiusMm = 150.0f;
+
 #endif
