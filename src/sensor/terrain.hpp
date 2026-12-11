@@ -6,7 +6,7 @@
 
 // Sandbox geometry in millimeters -- measure and tune for the physical setup
 constexpr float TERRAIN_FLOOR_MM      = 1066.0f;	// Distance from the Kinect down to the sandbox floor
-constexpr float TERRAIN_BASE_MM       = 127.0f;		// Untouched base sand level above the floor (5")
+constexpr float TERRAIN_BASE_MM       = 120.0f;		// Untouched base sand level above the floor (4.5-5")
 constexpr float TERRAIN_DIG_DEPTH_MM  = 76.0f;		// Deepest expected dig below the base sand (3")
 constexpr float TERRAIN_MAX_HEIGHT_MM = 279.0f;		// Tallest expected sand pile above the floor (base + 6", 11" total)
 
