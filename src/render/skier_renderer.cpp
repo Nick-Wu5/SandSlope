@@ -25,9 +25,8 @@ void SkierRenderer::init() {
 	glBindTexture(GL_TEXTURE_2D_ARRAY, spriteTex);
 	glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, sprites.size, sprites.size, sprites.count, 0, GL_RGBA,
 				 GL_UNSIGNED_BYTE, sprites.rgba.data());
-	// Linear, no mipmaps: with the art already blown up into 4 x 4 blocks (kSpriteUpscale), linear only blends the
-	// thin seam between two blocks, so edges stay crisp and turning stays smooth. One level only (MAX_LEVEL 0), so the
-	// texture is complete without mipmaps. Clamp: no wrapping in from the far edge
+	// Linear, no mipmaps: on 4 x 4 upscaled art, linear only blends the seams between blocks (crisp edges, smooth
+	// turning). MAX_LEVEL 0 makes the texture complete without mipmaps
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
@@ -35,8 +34,7 @@ void SkierRenderer::init() {
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_BASE_LEVEL, 0);
 	glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_LEVEL, 0);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
-	// The layers are square (every image is centered in the same square), so the quad is square too. Sized so the art
-	// spans kSkierSizeMm: the transparent border around it is extra
+	// Square quad (layers are square), sized so the art spans kSkierSizeMm; the transparent border is extra
 	spriteQuadMm = kSkierSizeMm / sprites.artFraction;
 
 	glGenVertexArrays(1, &vao);
@@ -50,8 +48,7 @@ void SkierRenderer::init() {
 	glEnableVertexAttribArray(0);
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(vec2), (GLvoid*)0);
 
-	// Attributes 1-5, per instance: one Instance record per skier. Divisor 1 = advance to the next record once per
-	// instance (once per skier), not once per vertex; all 4 corners of a skier's quad read the same record
+	// Attributes 1-5, per instance: divisor 1 = one Instance record per skier, shared by all 4 corners
 	glGenBuffers(1, &instanceBuf);
 	glBindBuffer(GL_ARRAY_BUFFER, instanceBuf);
 	auto perInstance = [](GLuint loc, GLint size, size_t offset) {
@@ -92,15 +89,14 @@ void SkierRenderer::draw(const SkierSystem &sys) {
 	glUseProgram(program);
 	glBindVertexArray(vao);
 	glBindBuffer(GL_ARRAY_BUFFER, instanceBuf);
-	// Replaced whole every frame (at most kMaxSkiers x 28 bytes): STREAM tells the driver it's written once, drawn once
+	// Replaced whole every frame (at most kMaxSkiers x 28 bytes): STREAM = written once, drawn once
 	glBufferData(GL_ARRAY_BUFFER, instances.size() * sizeof(Instance), instances.data(), GL_STREAM_DRAW);
 
 	glActiveTexture(GL_TEXTURE0);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, spriteTex);
 
 	glEnable(GL_BLEND);
-	// Premultiplied alpha: the shader's color is already multiplied by its alpha, so it's added as is (ONE), and the
-	// sand behind is kept in proportion to what the sprite doesn't cover (1 - alpha)
+	// Premultiplied alpha: add the color as is (ONE), keep the sand behind by (1 - alpha)
 	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 	glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, (GLsizei)instances.size());	// Every skier, one call
 	drawCalls = 1;

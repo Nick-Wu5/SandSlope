@@ -93,8 +93,7 @@ void Overlay::addRunStrip(const vector<vec2> &pts, float widthMM, vec4 color, fl
 		const vec2 d = mm[k + 1] - mm[k];
 		return length(d) > 1e-4f ? normalize(d) : vec2(0.0f);
 	};
-	// Each point's offset: half the width along the perpendicular of the average of its two segments' directions.
-	// The ends have one segment, which is used alone; so is either one if the other has no direction
+	// Each point's offset: half the width along the perpendicular of its two segments' average direction (one at the ends)
 	vector<vec2> side(mm.size());
 	for (size_t k = 0; k < mm.size(); k++) {
 		const vec2 in = k > 0 ? dir(k - 1) : vec2(0.0f), out = k + 1 < mm.size() ? dir(k) : vec2(0.0f);
@@ -103,11 +102,8 @@ void Overlay::addRunStrip(const vector<vec2> &pts, float widthMM, vec4 color, fl
 		along = length(along) > 0.0f ? normalize(along) : vec2(1.0f, 0.0f);
 		side[k] = half * vec2(-along.y, along.x);		// Perpendicular, to the left of the direction of travel
 	}
-	// Each edge's points. On the inside of a bend tighter than half the width, the offsets run past the corner, back,
-	// and forward again across their own path: a loop, which would draw as a fan of edge lines. So the loop is cut off
-	// where the edge crosses itself, and every point on it moves to that crossing: the inner edge turns a sharp,
-	// unbroken corner there. The loop starts where the edge begins to run backward (against the center line), and
-	// is closed by the first later segment that crosses the edge from before that point.
+	// Inside a bend tighter than half the width, an edge's offsets loop back across themselves (a fan of edge lines).
+	// Cut the loop: every point on it moves to where the edge crosses itself, giving a sharp inner corner
 	auto cross = [](vec2 a, vec2 b, vec2 c, vec2 d, vec2 &at) {	// Do segments ab and cd cross? Where?
 		const vec2 r = b - a, s = d - c;
 		const float denom = r.x * s.y - r.y * s.x;
@@ -142,8 +138,7 @@ void Overlay::addRunStrip(const vector<vec2> &pts, float widthMM, vec4 color, fl
 		return e;
 	};
 	const vector<vec2> left = edge(1.0f), right = edge(-1.0f);
-	// One quad (two triangles) per segment, between the edge points at its two ends. local.y = u: +1 on the left
-	// edge, -1 on the right, 0 on the center line; the shader turns |u| into the edge lines and the fill
+	// One quad per segment between its edge points. local.y = u: +1 left edge, -1 right, 0 center line
 	const vec2 param(fillAlpha, half);
 	auto vert = [&](vec2 pMM, float u) { return Vert{ Calibration::mmToUV(pMM), vec2(0.0f, u), color, float(RUN), param }; };
 	for (size_t k = 0; k + 1 < mm.size(); k++) {
@@ -184,8 +179,7 @@ void Overlay::draw() {
 	const bool drawImage = imageShown && imageTex;
 	if (verts.empty() && !drawImage) return;
 
-	// The image layer is a sprite covering the whole frame (center (0.5, 0.5), half-size 0.5), untinted.
-	// It goes first in the buffer so it's drawn first, under every shape.
+	// The image layer: an untinted full-frame sprite, first in the buffer so it's drawn under every shape
 	vector<Vert> all;
 	if (drawImage) appendQuad(all, vec2(0.5f), vec2(0.5f, 0.0f), vec2(0.0f, 0.5f), vec4(1.0f), SPRITE);
 	const GLsizei imageVerts = (GLsizei)all.size();	// 6, or 0 without the image

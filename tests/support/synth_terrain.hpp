@@ -4,12 +4,9 @@
 #include <string>
 #include <vector>
 
-// Synthetic height grids for testing the resort analysis without a Kinect or a sandbox.
-// Same layout as TerrainGrid: GRID_W x GRID_H cells, idx = j * GRID_W + i, cell (0,0) = bottom-left,
-// heights in mm above the sandbox floor, untouched sand at TERRAIN_BASE_MM.
-// Shapes are defined in physical mm on the sand, so they keep their size if the grid resolution changes.
-// Every shape has a little noise, like real sand: +-1 mm on flat, +-0.5 mm on the others. The seed is
-// fixed, so each call returns exactly the same grid.
+// Synthetic height grids for testing without a Kinect. Same layout as TerrainGrid, heights in mm above the floor,
+// base sand at TERRAIN_BASE_MM. Shapes are defined in mm, with fixed-seed noise like real sand (+-1 mm flat,
+// +-0.5 mm the others), so every call returns the same grid
 namespace synth {
 
 std::vector<float> flat();		// Base sand
@@ -20,7 +17,7 @@ std::vector<float> crater();	// 100 mm ring ridge (radius 130 mm) around a bowl 
 // Summit terrains; with flat, cone and ridge above
 std::vector<float> bump();		// One 50 mm bump, 60 mm radius, centered: too small to be a summit
 // Two cones, 110 mm (left) and 95 mm (right) tall, 120 mm radius, separationMM apart, centered in the box.
-// Where they overlap the surface is the taller of the two.
+// Where they overlap the surface is the taller of the two
 std::vector<float> twoPiles(float separationMM);
 std::vector<float> plateau();	// 160 mm cone (200 mm radius) cut flat at 140 mm, with the usual noise on top
 std::vector<float> edgePile();	// The standard cone with its tip on the left wall: half a cone
@@ -28,7 +25,7 @@ std::vector<float> shoulder();	// The standard cone plus a 50 mm bump on its fla
 
 // Run terrains; with cone, piles20, ridge and flat above
 // Two piles on the middle row, 350 mm apart: steep on the left (110 mm, radius 165 mm, 34 degrees) and gentle on
-// the right (90 mm, radius 177 mm, 27 degrees). For grading: every run off the gentle one should be less steep.
+// the right (90 mm, radius 177 mm, 27 degrees). For grading: every run off the gentle one should be less steep
 std::vector<float> steepGentle();
 // The standard cone with a vertical 40 mm cut across its east face, 70 mm east of the tip and 160 mm long
 std::vector<float> cliffCone();
@@ -51,7 +48,7 @@ void addFingerprint(std::vector<float> &h, float xMM, float yMM);
 // The generator called name ("flat", "cone", "ridge", "crater", "bump", "piles20", "piles10" (twoPiles 200 / 100 mm),
 // "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone", "lipcone",
 // "valley"); returns false if there is none.
-// A name ending in .txt is a grid saved from the app (Shift+G), loaded from that path instead.
+// A name ending in .txt is a grid saved from the app (Shift+G), loaded from that path instead
 bool byName(const std::string &name, std::vector<float> &out);
 
 }

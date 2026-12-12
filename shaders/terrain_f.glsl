@@ -15,7 +15,7 @@ out vec3 outCol;	// Final pixel color
 
 // Elevation color ramp: stops in normalized height t (0 = deepest dig, 1 = tallest pile).
 // With heightRange = (base - 76mm, base + 76mm), untouched base sand lands at t = 0.5.
-// Stops must be strictly increasing. To add a stop, add an entry to both arrays and bump N_STOPS.
+// Stops must be strictly increasing. To add a stop, add an entry to both arrays and bump N_STOPS
 const int N_STOPS = 6;
 const float STOPS[N_STOPS] = float[N_STOPS](
 	0.00,	// deepest dig      (base - 76mm)
@@ -41,12 +41,8 @@ const float MAJOR_WIDTH_PX = 2.0;
 const float MINOR_DARKEN   = 0.55;	// Line color = ramp color * this
 const float MAJOR_DARKEN   = 0.30;
 
-// Bilinear height sample that ignores NaN texels.
-// GL_LINEAR can't be used: one NaN texel would poison all 4-texel blends around it.
-// Nearest sampling would make each Kinect pixel a flat ~3x3 screen block, so contours would staircase.
-// (1400x1050 projector over the ~460x350 region of the 640x480 Kinect image the sandbox fills;
-//  the exact ratio depends on calibration.txt.)
-// Returns NaN only if all 4 surrounding texels have no reading.
+// Bilinear height that ignores NaN texels: GL_LINEAR would spread one NaN to its neighbors, and nearest would make
+// each Kinect pixel a ~3x3 screen block, so contours would staircase. NaN only if all 4 texels have no reading
 float sampleHeight(vec2 uv) {
 	ivec2 texSize = textureSize(tex, 0);
 	vec2 texelPos = uv * vec2(texSize) - 0.5;	// Texel space, with texel centers at integers
@@ -68,13 +64,13 @@ float sampleHeight(vec2 uv) {
 
 // Anti-aliased line coverage (0..1) for lines at every integer value of f.
 // d = distance to the nearest integer in "f units"; dividing by fw (change in f per pixel)
-// converts it to pixels, so lines stay the same width on gentle and steep slopes.
+// converts it to pixels, so lines stay the same width on gentle and steep slopes
 float lineCoverage(float f, float fw, float widthPx) {
 	float d = abs(fract(f - 0.5) - 0.5);
 	return 1.0 - clamp(d / fw - (widthPx - 1.0) * 0.5, 0.0, 1.0);
 }
 
-// Piecewise lerp across the stops: find the segment containing t, then blend its two colors.
+// Piecewise lerp across the stops: find the segment containing t, then blend its two colors
 vec3 elevationColor(float t) {
 	t = clamp(t, 0.0, 1.0);		// Required: keeps t inside some segment, so the loop always returns and mix never extrapolates
 	for (int k = 0; k < N_STOPS - 1; ++k) {
@@ -109,8 +105,7 @@ void main() {
 	// Projective divide per fragment: screen pixel -> Kinect texture uv
 	vec2 uv = kinUVW.xy / kinUVW.z;
 
-	// All derivatives are taken up front, before any branch on per-pixel data, because fwidth is
-	// only well-defined when all neighboring fragments run it (uniform control flow)
+	// Derivatives first, before branching on per-pixel data: fwidth needs uniform control flow
 	float h  = viewmode == 1 ? sampleHeight(uv) : 0.0;	// viewmode is uniform, so this branch is too
 	float f  = h / contourSpacing;			// Contour count: lines where f is a whole number
 	float fw = fwidth(f);					// Change in f per screen pixel

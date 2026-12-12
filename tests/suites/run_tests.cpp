@@ -1,5 +1,5 @@
 // resort_test, runs: The run terrains with their bases and summits, the search outward from every base,
-// the raw runs from each summit, and choosing which runs to keep.
+// the raw runs from each summit, and choosing which runs to keep
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -35,9 +35,8 @@ static int cliffCutColumn() {
 	return i;
 }
 
-// How deep water would stand on each cell if it rained until every hollow overflowed: the filled level minus the
-// ground. 0 where water drains away; > 0 in a closed hollow. A check on the synthetic pit terrain itself (does the
-// dent really hold water?), not on any production code: plain Priority-Flood from the whole border, ties by index.
+// Water depth on each cell if it rained until every hollow overflowed (0 where it drains away). Checks the pit
+// terrain itself holds water, not production code: plain Priority-Flood from the border, ties by index
 static vector<float> heldWaterMm(const vector<float> &h) {
 	vector<float> level(h.size(), INFINITY);
 	priority_queue<pair<float, int>, vector<pair<float, int>>, greater<>> pq;	// Lowest level first
@@ -151,7 +150,7 @@ void showRunTerrain(const string &name) {
 
 	if (name == "cliffcone") {
 		// The drop across the cut on the middle row: the last cell west of the line against the first east of it.
-		// About 40 mm, plus the cone's own fall over one cell (~3 mm).
+		// About 40 mm, plus the cone's own fall over one cell (~3 mm)
 		const int j = int(0.5f * PROJ_HEIGHT_MM / CELL_H_MM), i = cliffCutColumn();
 		const float drop = h[j * GRID_W + i - 1] - h[j * GRID_W + i];
 		printf("cut on row %d: cell %d %+.1f mm -> cell %d %+.1f mm: drop %.1f mm over %.1f mm = %.0f deg\n", j, i - 1,
@@ -173,17 +172,16 @@ void showRunTerrain(const string &name) {
 			  "pitcone: the dent holds water a few mm deeper than the climb tolerance (kMaxClimbMm)");
 		check(overTol >= 30, "pitcone: a patch of cells (30+) holds more than the climb tolerance");
 		// The pit faces south (it is 125 mm south of the tip), so runs down the south face meet it on the way to a base
-		// to the south. A base south of the pit's center has the pit between it and the summit.
+		// to the south. A base south of the pit's center has the pit between it and the summit
 		bool southBase = false;
 		for (const Base &b : bases) southBase = southBase || TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.centerIdx)).y < PIT_CENTER_MM.y;
 		check(southBase, "pitcone: a base south of the pit, so the runs down the south face meet the pit on the way");
 	}
 }
 
-// The search outward from every base. Follows every reached cell's next pointers to the base they end at
-// (with traceToBase, the walk the runs use), prints a map of which base each cell reaches, and checks
-// the per-terrain expectations plus the properties every search must have (ends at a base, no loops, no cliff
-// steps, same result twice).
+// The search outward from every base: follows each reached cell's pointers (traceToBase) to its base, maps which
+// base each cell reaches, and checks per-terrain expectations plus the general properties (ends at a base, no
+// loops, no cliff steps, repeatable)
 void testSearch(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -255,10 +253,8 @@ void testSearch(const string &name) {
 			  "cone: both bases get cells; the tip's column splits there (below -> base 1, above -> base 2)");
 	}
 	if (name == "ridge") {
-		// Every cell west of the crest goes to the western base, every cell east to the eastern one: crossing the
-		// crest means climbing it. Except right at the crest: a skier may climb kMaxClimbMm, which on the ridge's
-		// flank (100 mm over 150 mm) is kMaxClimbMm / 0.67 of distance, so cells that close to the crest may go either
-		// way. Plus 1 mm of height for the surface noise (+-0.5 mm on the cell and on the crest cell it climbs to).
+		// West of the crest goes to the western base, east to the eastern: crossing means climbing. Near the crest either
+		// is allowed, since a skier may climb kMaxClimbMm (kMaxClimbMm / 0.67 of distance on this flank), +1 mm for noise
 		const float bandMm = (kMaxClimbMm + 1.0f) / (100.0f / 150.0f);
 		const int west = TerrainGrid::cellOf(bases[0].centerIdx).x < GRID_W / 2 ? 0 : 1;
 		bool split = bases.size() == 2;
@@ -417,7 +413,7 @@ void testRawRuns(const string &name) {
 }
 
 // Choosing rules on hand-made raw runs, to pin down cases the terrains don't isolate. Each fake run is 20 cells of
-// its own (cell ids are only compared, so they needn't be real cells), 5 mm apart; shareAt() makes two runs meet.
+// its own (cell ids are only compared, so they needn't be real cells), 5 mm apart; shareAt() makes two runs meet
 static RawRun fakeRun(int summitIdx, int slot) {
 	RawRun r{ summitIdx, slot, {}, {}, 0, 1 };
 	for (int k = 0; k < 20; k++) {
@@ -511,9 +507,8 @@ void testChooseRules() {
 	check(chosen.size() == 6 && third == vector<int>({ 0, 3 }),
 		  "summit 1 has one face: 1 + 3 + 2, the third summit's best two (0, 3: opposite faces)");
 
-	// Overlap: measured by distance, not shared cells. Long runs (140 cells along a row, 661 mm), so a strip's reach
-	// (kRunStripWidthMm either side) is small next to their length. Rows are cells apart; the far row is placed just
-	// beyond one strip width, so the case keeps its meaning whatever the width is tuned to.
+	// Overlap is by distance, not shared cells. Long runs (661 mm), so a strip's reach is small next to their length;
+	// the far row sits just beyond one strip width, so the case holds whatever the width is tuned to
 	const int farRows = int(kRunStripWidthMm / CELL_H_MM) + 2;
 	const RawRun row20 = lineRun(0, 0, 10, 20, 1, 0, 140);
 	const RawRun row22 = lineRun(0, 1, 10, 22, 1, 0, 140);			// 2 rows up: 9.4 mm away, never a shared cell
@@ -631,9 +626,8 @@ void testChoose(const string &name) {
 	if (name == "steepgentle")
 		check(chosenSlots.size() == 2 && chosenSlots[0].size() == 3 && chosenSlots[1].size() == 3,
 			  name + ": each pile keeps 3, 6 in total");
-	// piles20's smaller pile sits in the taller one's shadow: its runs fall into a north group and a south group whose
-	// strips overlap the taller pile's runs. With 40 mm strips it keeps 3 (slots 0, 4, 5); wider strips (60 mm) left it
-	// only 2, so the check asks for at least 2
+	// piles20's smaller pile is in the taller one's shadow, so its runs overlap the taller pile's. 40 mm strips keep 3
+	// (slots 0, 4, 5) but 60 mm left only 2, so the check asks for at least 2
 	if (name == "piles20")
 		check(chosenSlots.size() == 2 && chosenSlots[0].size() == 3 && chosenSlots[1].size() >= 2,
 			  name + ": the taller pile keeps 3, the shorter at least 2 (one north, one south)");
@@ -726,7 +720,7 @@ void testSmoothRules() {
 }
 
 // Smoothing on a terrain: each chosen run smoothed, with its point count, lengths, climb, and how far smoothing moved
-// it. With svgPath, also writes a plot of every chosen run: raw cell path, kept cells, smoothed points.
+// it. With svgPath, also writes a plot of every chosen run: raw cell path, kept cells, smoothed points
 void testSmooth(const string &name, const string &svgPath) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -786,7 +780,7 @@ void testSmooth(const string &name, const string &svgPath) {
 	for (size_t n = 0; inResult && n < chosen.size(); n++) inResult = result->debug.smoothRuns[n].pts == smooth[n].pts;
 	check(inResult, "buildResortAnalysis carries the same smoothed runs, one per chosen run");
 	// The cliff cone's cut is a 40 mm wall: a run along its foot or top can have a corner cut over the edge, which
-	// is what the fallback is for. Every other synthetic terrain is smooth sand and should need none.
+	// is what the fallback is for. Every other synthetic terrain is smooth sand and should need none
 	if (name == "cliffcone")
 		check(fellBack <= 1, name + ": at most one run falls back, the one along the cut (" + to_string(fellBack) + " did)");
 	else if (name.find(".txt") == string::npos)

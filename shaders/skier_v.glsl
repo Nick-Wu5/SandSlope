@@ -20,8 +20,7 @@ flat out float skierAlpha;
 void main() {
 	// The image's forward direction (down, for these characters) turned onto the heading: rotate by the difference
 	float turn = heading - spriteForwardRad;
-	// Rotate in mm, where right angles are right angles on the sand, and only then convert to screen uv: the projected
-	// image is 756 x 603 mm, so uv stretches x and y by different amounts, and rotating in uv would skew the quad
+	// Rotate in mm, then convert to uv: uv stretches x and y differently, so rotating in uv would skew the quad
 	vec2 local = corner * 0.5 * sizeMm;
 	float c = cos(turn), s = sin(turn);
 	vec2 mm = posMm + vec2(c * local.x - s * local.y, s * local.x + c * local.y);

@@ -6,15 +6,12 @@
 #include <glm/gtc/type_precision.hpp>	// u8vec4
 #include <vector>
 
-// Second draw pass on top of the terrain: soft strips, dots and sprites in screen uv
-// (0..1 across the projector frame, (0,0) = bottom-left, same space as the terrain grid).
-// Sizes are physical millimeters on the sand, so shapes keep their true size and stay round.
-//
+// Second draw pass over the terrain: strips, dots, rings and sprites in screen uv (same space as the terrain grid).
+// Sizes are mm on the sand, so shapes keep their true size and stay round.
 // Each frame: clear(), add shapes, draw(). Runs, skiers and debug markers all draw here
 //
-// It also has one full-frame image layer, drawn under the shapes: a small picture stretched over the
-// whole projection, e.g. one pixel per terrain grid cell for a per-cell debug tint. The picture is
-// uploaded only when it changes (setImage); each frame that wants it shown calls addImage(), like a shape.
+// Also one full-frame image layer under the shapes (e.g. one pixel per grid cell for a debug tint). Uploaded only
+// when it changes (setImage); shown on frames that call addImage()
 class Overlay {
 public:
 	void init();	// Needs a current GL context; throws if the shaders fail to build
@@ -25,15 +22,12 @@ public:
 	void addRing(glm::vec2 uv, float radiusMM, glm::vec4 color);	// Outline only: a thin line (fixed px) at the radius
 	void addStrip(glm::vec2 a, glm::vec2 b, float widthMM, glm::vec4 color);	// Soft long edges, square ends
 	void addSprite(glm::vec2 uv, glm::vec2 sizeMM, glm::vec4 color);			// Color tints the sprite texture
-	// A ski run: a strip widthMM wide along the polyline pts (screen uv), with a colored edge line on each side and a
-	// faint fill between them. color.a is the edges' opacity, fillAlpha the fill's. At each point the strip is offset
-	// half its width either way along the average of its two segments' perpendiculars, so bends don't pinch or gap.
-	// The edge lines are a fixed 2-3 mm wide whatever the strip's width (see overlay_f.glsl).
+	// A ski run along pts: a widthMM strip with an edge line each side (color.a) and a faint fill (fillAlpha).
+	// Offsets follow the average perpendicular at each point, so bends don't pinch; edge lines are a fixed 2-3 mm
 	void addRunStrip(const std::vector<glm::vec2> &pts, float widthMM, glm::vec4 color, float fillAlpha);
 
-	// Upload the image layer: w x h straight-alpha RGBA pixels, row-major, row 0 at the BOTTOM of the
-	// projection (screen uv v = 0), so a terrain grid's per-cell colors (cell (0,0) bottom-left) go in as-is.
-	// Pixels stay crisp squares (no smoothing between them).
+	// Upload the image layer: w x h straight-alpha RGBA, row 0 at the BOTTOM (so per-cell grid colors go in as is).
+	// Pixels stay crisp squares
 	void setImage(const std::vector<glm::u8vec4> &rgba, int w, int h);
 	void addImage() { imageShown = true; }	// Show the image layer this frame (until the next clear())
 

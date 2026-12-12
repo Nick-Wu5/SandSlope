@@ -6,20 +6,14 @@
 #include <vector>
 #include "sim/skiers.hpp"
 
-// Draws every skier in one instanced draw call, on top of the overlay pass (after the run strips).
+// Draws every skier in one instanced draw call, on top of the overlay pass.
 //
-// Instancing: there is one shape, a unit quad of 4 corners, stored once. Each skier is one "instance" of it: a small
-// record (position, heading, size, alpha, sprite) in a second buffer, refilled every frame. glDrawArraysInstanced
-// draws the quad once per record, all in one call, and glVertexAttribDivisor(attribute, 1) tells GL to step through
-// the records once per instance instead of once per vertex. So the vertex shader sees, for every corner, both that
-// corner and its skier's record, and places the corner itself (skier_v.glsl).
+// Instancing: one unit quad is stored once, and each skier is an "instance" of it, with a small record (position,
+// heading, size, alpha, sprite) in a second buffer refilled every frame. glVertexAttribDivisor(attribute, 1) steps
+// through the records once per instance, so skier_v.glsl sees each corner plus its skier's record.
 //
-// The characters: every skier image is one layer of a single GL_TEXTURE_2D_ARRAY, all the same size. Each instance
-// carries its skier's layer number (spriteIdx), and the fragment shader samples that layer, so all the characters
-// still draw in the one call (one texture bound, no switching per skier).
-//
-// Separate from Overlay, whose shapes are expanded into 6 vertices each on the CPU: mixing the two ways of drawing in
-// one class would make both harder to follow.
+// Every character is one layer of a single GL_TEXTURE_2D_ARRAY, so all of them still draw in the one call.
+// Kept separate from Overlay, which expands each shape into 6 vertices on the CPU
 class SkierRenderer {
 public:
 	void init();	// Needs a current GL context; throws if the shaders fail to build or a sprite image won't load

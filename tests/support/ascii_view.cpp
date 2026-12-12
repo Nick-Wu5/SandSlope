@@ -10,9 +10,8 @@ namespace ascii {
 static const int TARGET_COLS = 80;				// Fits a standard terminal
 static const string SHADES = " .:-=+*#%@";		// Lowest to highest: denser character = taller sand
 
-// Walk the grid in blocks of stepX x stepY cells, top row of the box first, and print one character per
-// block inside a frame. charAt(i0, j0, i1, j1) picks the character for the cells i0..i1-1, j0..j1-1.
-// Both printers share this, so heights and labels always line up when printed one under the other.
+// Walk the grid in stepX x stepY blocks, top row first, printing charAt(i0, j0, i1, j1) per block inside a frame.
+// Shared by both printers, so their output lines up
 static void printBlocks(int w, int hgt, const function<char(int, int, int, int)> &charAt) {
 	const int stepX = max(1, (w + TARGET_COLS - 1) / TARGET_COLS);	// Cells per column (2 for a 160-wide grid)
 	const int stepY = 2 * stepX;									// Cells per row: characters are ~2x tall
@@ -39,7 +38,7 @@ void addPath(vector<Marker> &markers, const vector<int> &cells, char ch) {
 
 void printHeights(const vector<float> &h, int w, int hgt, float lowMM, float highMM, const vector<Marker> &markers) {
 	// Per cell: 1 + the position of the last marker on it in the list, or 0 for none. Storing the list
-	// position (not the character) lets a block pick the marker that came latest, whichever cell it's on.
+	// position (not the character) lets a block pick the marker that came latest, whichever cell it's on
 	vector<int> markerAt(w * hgt, 0);
 	for (int k = 0; k < (int)markers.size(); k++) markerAt[markers[k].idx] = k + 1;
 
@@ -67,7 +66,7 @@ void printHeights(const vector<float> &h, int w, int hgt, float lowMM, float hig
 
 void printLabels(const vector<int> &label, int w, int hgt, const function<char(int)> &labelChar) {
 	// Labels can't be averaged, so each block shows its center cell's label. Near a divide that can be
-	// off by a cell or two, which is fine for viewing.
+	// off by a cell or two, which is fine for viewing
 	printBlocks(w, hgt, [&](int i0, int j0, int i1, int j1) {
 		int ic = (i0 + i1) / 2, jc = (j0 + j1) / 2;
 		return labelChar(label[jc * w + ic]);

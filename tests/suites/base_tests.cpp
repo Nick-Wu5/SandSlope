@@ -1,5 +1,5 @@
 // resort_test, bases: The drainage flood from the camps, choosing bases (hysteresis, matching, stickiness,
-// result swap), and the base camps themselves.
+// result swap), and the base camps themselves
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -21,7 +21,7 @@
 using namespace std;
 
 // Drainage: flood() seeded from the camps (campDrainage), and the camp scores built on it. The camps are found
-// directly with the camp functions (lowestCamp), so this runs on any terrain, summits or not.
+// directly with the camp functions (lowestCamp), so this runs on any terrain, summits or not
 void testDrainage(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -72,7 +72,7 @@ void testDrainage(const string &name) {
 	}
 	if (name == "ridge" && camps.size() == 2) {
 		// The camps sit on opposite aprons. Water on a flank runs down to the apron at its foot, so no ridge cell may
-		// drain to the camp across the crest. Cells within a cell of the crest may go either way.
+		// drain to the camp across the crest. Cells within a cell of the crest may go either way
 		check((xOf(camps[0]) < midX) != (xOf(camps[1]) < midX), "ridge: the camps are on opposite sides of the crest");
 		int ridgeCells = 0, crossed = 0;
 		for (int idx = 0; idx < (int)h.size(); idx++) {
@@ -185,9 +185,8 @@ void testBases() {
 	check(!valley->bases.empty() && glm::distance(mmOf(valley->bases[0].centerIdx), boxCenter) < 10.0f,
 		  "valley: base 1 in the middle of the box, at the bottom of the basin");
 
-	// The near-miss base (N in the Resort view): a camp that was found but isn't a base. The valley's second camp, out
-	// on the flat, gets ~8% of the basin's sand: a near miss. On the ridge both camps are bases; on flat sand there are
-	// no camps at all.
+	// The near-miss base (N in the Resort view): a camp that isn't a base. The valley's second camp gets ~8% of the
+	// basin's sand (a near miss); on the ridge both camps are bases; flat sand has no camps
 	printf("\n=== nearMissBase ===\n");
 	check(valley->debug.camps.size() == 2 && valley->bases.size() == 1 && nearMissBase(*valley) == valley->debug.camps[1],
 		  "valley: camp 2 (little sand drains to it) is the near-miss base");
@@ -242,7 +241,7 @@ void testBases() {
 }
 
 // Base camps: the lowest flat disk in the box, then the lowest one far enough from it, found directly with the camp
-// functions (no stickiness, no summits needed), checked against the terrains built to test them.
+// functions (no stickiness, no summits needed), checked against the terrains built to test them
 void testCamps(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -329,7 +328,7 @@ void testCamps(const string &name) {
 	}
 	if (name == "pitcone") {
 		// The dent: 45 mm deep, 65 mm in radius, 125 mm south of the cone's tip (the box center), wholly on the flank.
-		// No camp may sit in it: its middle is steep, and around it is the cone's flank.
+		// No camp may sit in it: its middle is steep, and around it is the cone's flank
 		const vec2 pit = boxCenter - vec2(0.0f, 125.0f);
 		const CampStats &middle = stats[cellAtMM(pit.x, pit.y)];
 		printf("a camp at the pit's center would have relief %.1f mm; camp 1 is %.0f mm from the pit's center\n",

@@ -1,5 +1,5 @@
 // resort_test: the synthetic terrains themselves, and orientation checks for the text printers (ascii_view).
-// The run terrains are shown with their bases and summits by showRunTerrain, in run_tests.cpp.
+// The run terrains are shown with their bases and summits by showRunTerrain, in run_tests.cpp
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -55,9 +55,8 @@ void showTerrain(const string &name, bool withPrint) {
 	printf("\n");
 	printMiddleRow(h);
 
-	// Sanity checks on the shape sizes. Cell centers never land exactly on the box center (the grid has an
-	// even number of cells), so peaks come out slightly under their nominal height; NOISE allows for the
-	// +-0.5 mm surface noise on the shapes.
+	// Shape sizes. Peaks come out slightly under nominal (no cell center lands on the box center); NOISE allows for
+	// the +-0.5 mm surface noise
 	const float NOISE = 0.5f;
 	if (name == "flat")
 		check(lowAbove >= -1.0f && highAbove <= 1.0f, "flat stays within +-1 mm of base sand");
@@ -75,7 +74,7 @@ void showTerrain(const string &name, bool withPrint) {
 	}
 
 	// Summit terrains. The steep piles (up to ~0.9 mm of height per mm) lose up to ~3 mm at the cell
-	// nearest their tip, which sits up to ~3 mm from the true tip; hence "nominal - 5" as the lower bound.
+	// nearest their tip, which sits up to ~3 mm from the true tip; hence "nominal - 5" as the lower bound
 	auto aboveAt = [&](glm::vec2 p) { return h[cellAtMM(p.x, p.y)] - TERRAIN_BASE_MM; };
 	const vector<glm::vec2> peaks = designedPeaks(name);
 	if (name == "bump")
@@ -89,7 +88,7 @@ void showTerrain(const string &name, bool withPrint) {
 			  "short pile's designed tip is ~95 mm (here " + to_string(shortPile) + ")");
 	}
 	if (name == "plateau") {
-		// The flat top: every cell within 1 mm of the cut height. Area ~ pi * 26^2 / cell area ~ 95 cells.
+		// The flat top: every cell within 1 mm of the cut height. Area ~ pi * 26^2 / cell area ~ 95 cells
 		int top = 0;
 		for (float z : h) if (z - TERRAIN_BASE_MM >= 140.0f - 2 * NOISE) top++;
 		printf("flat top: %d cells within 1 mm of 140 mm (a disc ~50 mm across is ~95 cells)\n", top);
@@ -113,7 +112,7 @@ void showTerrain(const string &name, bool withPrint) {
 }
 
 // Label printer orientation check: quadrant labels, A = bottom-left, B = bottom-right, C = top-left,
-// D = top-right of the box. The terminal should show C|D on top and A|B below.
+// D = top-right of the box. The terminal should show C|D on top and A|B below
 void showQuadrantLabels() {
 	vector<int> label(GRID_W * GRID_H);
 	for (int j = 0; j < GRID_H; j++)
@@ -125,7 +124,7 @@ void showQuadrantLabels() {
 }
 
 // Path printer check: three straight paths out of the cone's tip, A straight down to the bottom edge, B straight
-// right to the right edge, C diagonally up and left. The terminal should show them leaving the ^ in those directions.
+// right to the right edge, C diagonally up and left. The terminal should show them leaving the ^ in those directions
 void showPaths() {
 	vector<float> h = synth::cone();
 	const glm::ivec2 tip = TerrainGrid::cellOf(cellAtMM(0.5f * PROJ_WIDTH_MM, 0.5f * PROJ_HEIGHT_MM));

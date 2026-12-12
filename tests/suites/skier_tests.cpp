@@ -315,7 +315,7 @@ static void testSpawnAlpha() {
 }
 
 // 60 s at 60 fps on these runs. Prints the skier count each second and returns the largest counts seen; checks
-// every frame that no skier is past the end of its run and that every removal was onReachBase.
+// every frame that no skier is past the end of its run and that every removal was onReachBase
 struct SpawnRun { int maxTotal = 0, maxPerRun = 0; vector<int> perSecond; vector<vector<float>> spawnTimes; };
 static SpawnRun simulate60(shared_ptr<const ResortAnalysis> result, bool &pastEndOk, bool &removalsOk) {
 	SpawnRun out;
@@ -403,7 +403,7 @@ static shared_ptr<const ResortAnalysis> resultOf(const string &name, int version
 }
 
 // The runs' cross-fade as the app runs it: 0 at a swap, rising to 1 over kRunFadeSec. Here it only drives the test;
-// the rule being tested is how SkierSystem uses it.
+// the rule being tested is how SkierSystem uses it
 struct FadeClock {
 	float sinceSwap = 1e9f;
 	void swapped() { sinceSwap = 0.0f; }

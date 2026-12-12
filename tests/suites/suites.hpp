@@ -4,7 +4,7 @@
 #include <string>
 
 // Every resort_test command, by the file that holds it. main (resort_test.cpp) picks one from the command line.
-// Each prints what it finds and calls check(); a name naming no terrain counts as one failure.
+// Each prints what it finds and calls check(); a name naming no terrain counts as one failure
 
 // terrain_tests.cpp: the synthetic terrains, and orientation checks for the text printers
 void showTerrain(const std::string &name, bool withPrint);

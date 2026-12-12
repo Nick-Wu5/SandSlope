@@ -38,14 +38,12 @@ SpriteLayers loadSpriteLayers(const vector<string> &paths) {
 		const int x0 = (padded - img.w) / 2, y0 = (padded - img.h) / 2;	// Where the image sits, counted from the top
 		for (int y = 0; y < img.h; y++)
 			for (int x = 0; x < img.w; x++) {
-				// Premultiply: a transparent pixel becomes (0, 0, 0, 0) whatever color the PNG stored there, and a
-				// half-covered texel blended by the filter keeps its true color instead of darkening (see skier_f.glsl)
+				// Premultiply, so transparent pixels are (0, 0, 0, 0) and filtered edges keep their color (see skier_f.glsl)
 				const unsigned char *p = &img.px[(size_t(y) * img.w + x) * 4];
 				const float a = p[3] / 255.0f;
 				const unsigned char texel[4] = { (unsigned char)lround(p[0] * a), (unsigned char)lround(p[1] * a),
 												 (unsigned char)lround(p[2] * a), p[3] };
-				// The PNG counts rows from the top, GL from the bottom: image row y lands at layer row
-				// padded - 1 - (y0 + y). Then the pixel fills its whole kSpriteUpscale x kSpriteUpscale block
+				// PNG rows count from the top, GL's from the bottom; then fill the pixel's kSpriteUpscale-square block
 				const int col = x0 + x, row = padded - 1 - (y0 + y);
 				for (int dy = 0; dy < kSpriteUpscale; dy++)
 					for (int dx = 0; dx < kSpriteUpscale; dx++)

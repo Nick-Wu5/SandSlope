@@ -11,11 +11,8 @@ out vec4 outCol;
 
 const float EDGE_SOFTNESS = 0.3;	// Outer fraction of a dot's radius / a strip's half-width that fades out
 const float RING_WIDTH_PX = 3.0;	// Ring line width in projector pixels, drawn just inside the radius
-// Run strip edge line, in mm in from the strip's outer edge: it rises from the fill over the outermost
-// RUN_EDGE_SOFT_MM (softening the very outside), is full strength out to RUN_EDGE_FULL_MM, and fades back to the
-// fill by RUN_EDGE_FADE_MM. About 2-3 mm of line: visible under the projector, but soft enough not to show small
-// misalignment. In mm rather than as a share of the width, so the line stays this thin on any strip width
-// (these are the handoff's 0.70 / 0.85 / 0.92 of |u| on a 25 mm strip).
+// Run strip edge line, mm in from the outer edge: rises over RUN_EDGE_SOFT_MM, full out to RUN_EDGE_FULL_MM, back
+// to the fill by RUN_EDGE_FADE_MM. ~2-3 mm: visible, but soft on misalignment. In mm so it's thin on any width
 const float RUN_EDGE_SOFT_MM = 1.0;
 const float RUN_EDGE_FULL_MM = 1.875;
 const float RUN_EDGE_FADE_MM = 3.75;
@@ -26,9 +23,7 @@ void main() {
 	float rPerPx = fwidth(r);	// Change in r per screen pixel
 
 	if (shapeKind == 3) {
-		// Ring: only a thin line at the radius, so whatever is under the circle stays visible.
-		// Width in pixels (like the contour lines), so it stays crisp at any radius. Edges are
-		// anti-aliased over one pixel on each side.
+		// Ring: a thin line at the radius, in pixels so it stays crisp at any size; anti-aliased over one pixel
 		float px = (1.0 - r) / max(rPerPx, 1e-6);	// Pixels inside the radius (negative outside)
 		float alpha = clamp(px + 0.5, 0.0, 1.0) * clamp(RING_WIDTH_PX - px + 0.5, 0.0, 1.0);
 		outCol = vec4(shapeColor.rgb, shapeColor.a * alpha);

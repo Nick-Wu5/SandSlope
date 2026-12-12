@@ -1,5 +1,5 @@
 // resort_test: the helpers every part of the analysis shares (grid_utils.hpp): the min-priority queue, 8-neighbors, and the slope
-// helper.
+// helper
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -31,7 +31,7 @@ void testPriorityQueue() {
 	while (!maxHeap.empty()) { cout << maxHeap.top() << ' '; maxHeap.pop(); }
 	cout << "(largest first)\n";
 
-	// Several heights appear 3 times, so the tie-break has something to do. Shuffled with a fixed seed.
+	// Several heights appear 3 times, so the tie-break has something to do. Shuffled with a fixed seed
 	vector<float> heights = { 5, 2, 9, 2, 7, 5, 1, 9, 2, 0, 7, 5, 3, 8, 1, 4 };
 	shuffle(heights.begin(), heights.end(), mt19937(7));
 

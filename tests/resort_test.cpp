@@ -59,7 +59,7 @@ static const vector<vector<string>> ALL_COMMANDS = {
 	{ "pq" }, { "grid" }, { "gridfile" }, { "slope" }, { "paths" }, { "labels" },
 };
 
-// Run one command (args[0] is its name, the rest its arguments). False if there's no such command.
+// Run one command (args[0] is its name, the rest its arguments). False if there's no such command
 static bool runCommand(const vector<string> &args) {
 	const string cmd = args.empty() ? "" : args[0];
 	const int argc = (int)args.size() + 1;	// As main's argc would be: the arguments start at argv[1]
@@ -173,7 +173,7 @@ static bool runCommand(const vector<string> &args) {
 }
 
 // Every command in ALL_COMMANDS, one summary line each. A command's own output (maps, tables) goes to a scratch
-// file instead of the screen, and only its failing checks are shown: run the command on its own to see the rest.
+// file instead of the screen, and only its failing checks are shown: run the command on its own to see the rest
 static void runAll() {
 	cout << "resort_test all: every command (to see one in full, run it on its own)\n";
 	const auto start = chrono::steady_clock::now();
@@ -183,7 +183,7 @@ static void runAll() {
 		const int before = failures;
 
 		// Send stdout to a scratch file while the command runs. cout and printf both go through stdout's file
-		// descriptor, so flush both first: nothing printed earlier may end up in the file, or later on the screen.
+		// descriptor, so flush both first: nothing printed earlier may end up in the file, or later on the screen
 		cout.flush();
 		fflush(stdout);
 		FILE *scratch = tmpfile();

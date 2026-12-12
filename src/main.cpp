@@ -28,10 +28,10 @@ using namespace glm;
 
 // Global state
 GLuint terrainShader;			// Terrain shader program (terrain_v/f.glsl)
-GLuint uniXform;		        // Matrix location in terrain shader
-GLuint uniViewmode;		        // Viewmode location in terrain shader
-GLuint uniHeightRange;	        // Height display range location in terrain shader
-GLuint uniContourSpacing;	    // Contour spacing location in terrain shader
+GLuint uniXform;				// Matrix location in terrain shader
+GLuint uniViewmode;				// Viewmode location in terrain shader
+GLuint uniHeightRange;			// Height display range location in terrain shader
+GLuint uniContourSpacing;		// Contour spacing location in terrain shader
 GLuint uniShowContours;			// Contour on/off flag location in terrain shader
 GLuint uniPlainColor;			// Plain-gray (no elevation colors) flag location in terrain shader
 GLuint terrainVao;				// Terrain quad vertex array object
@@ -39,12 +39,12 @@ GLuint terrainVbuf;				// Terrain quad vertex buffer
 GLsizei terrainVcount;			// Terrain quad vertex count
 
 // Texture data
-GLuint colorTex;			    		// OpenGL texture holding color data
-GLuint heightTex;			    		// OpenGL texture holding the terrain height map (mm, float)
-vector<GLubyte> colorData;	    		// Color data from kinect
-vector<uint16_t> rawDepth;	    		// Latest raw depth frame from kinect (mm)
+GLuint colorTex;						// OpenGL texture holding color data
+GLuint heightTex;						// OpenGL texture holding the terrain height map (mm, float)
+vector<GLubyte> colorData;				// Color data from kinect
+vector<uint16_t> rawDepth;				// Latest raw depth frame from kinect (mm)
 Terrain terrain(KINECT_WIDTH, KINECT_HEIGHT);	// Sand height map built from rawDepth
-int viewmode = 1;			    		// 0 = show color, 1 = show height map
+int viewmode = 1;						// 0 = show color, 1 = show height map
 float contourSpacing = 10.0f;			// Height between contour lines (mm); adjust live with - / =
 const float CONTOUR_SPACING_MIN = 4.0f, CONTOUR_SPACING_MAX = 50.0f, CONTOUR_SPACING_STEP = 2.0f;
 bool showContours = true;				// Draw contour lines on the height map; toggle with L
@@ -53,14 +53,12 @@ bool showRawHeights = false;			// Debug: render the unfiltered height map instea
 // Terrain grid (screen-space heights), the resort analysis built from it, and the overlay pass drawn on top
 TerrainGrid terrainGrid;
 shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on each rebuild (null until the first)
-// The cross-fade on each rebuild: the result before it, whose runs fade out while the new result's fade in, over
-// kRunFadeSec from fadeStart. Holding the shared_ptr keeps the old result (and its runs) alive just for the fade;
-// it's released once the fade is done.
+// The result before the last rebuild, whose runs fade out over kRunFadeSec from fadeStart; released once the fade ends
 shared_ptr<const ResortAnalysis> fadingOut;
 double fadeStart = -1e9;	// glfwGetTime() of the last swap; long ago, so nothing fades before the first rebuild
 Overlay overlay;
-// Skiers: they move every frame, so they live here, outside the immutable resort result. Told about every
-// rebuild (onResultSwap) and moved once a frame (updateSkiers), whatever the view, so they keep skiing while hidden.
+// Skiers move every frame, so they live outside the immutable resort result. Updated in every view, so they keep
+// skiing while hidden
 SkierSystem skiers;
 SkierRenderer skierRenderer;
 double lastFrameTime = -1.0;			// glfwGetTime() of the previous frame, for the skiers' frame time (-1: none yet)
@@ -71,42 +69,34 @@ bool showDrainage = true;				// Resort view: the drainage tint under everything;
 bool showNearMiss = false;				// Resort view: ring the near-miss base (a camp that isn't a base); toggle with N
 bool showRawRuns = true;				// Resort view: the raw cell paths under the smoothed runs (on by default); toggle with X
 
-// What the overlay's one image layer holds, so the Resort view repaints it only when it would change: the result
-// it was painted from, and whether the drainage tint was in it
+// What the overlay's image layer was painted from (result, drainage on/off), so it's repainted only on change
 shared_ptr<const ResortAnalysis> overlayImageFrom;
 bool overlayImageDrainage = false;
 
-// Resort view colors. Each base has one hue for its drainage tint, its camp disk and its center dot, so the three read
-// as one family. Summits get a hue of their own, unlike either base and the gray background.
+// Resort view colors: each base has one hue (drainage tint, camp disk, center dot); summits get their own
 const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
 const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to no base (to a camp that isn't one, or no camps)
 const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
 const float REGION_ALPHA = 0.75f;	// Cells in a base's camp disk
 const float BASE_DOT_MM = 9.0f, BASE_RIM_MM = 12.0f;
-// Base camps in the normal view: a soft disk the camp's size, lighter than the Resort view's cell disk (REGION_ALPHA), so
-// the height map's colors still show through it
+// Base camps in the normal view: a soft disk, lighter than the Resort view's, so the height colors show through
 const float BASE_DISK_ALPHA = 0.55f;
 const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
-// Summit marker: a filled dot with a white rim (bigger than a base's), inside a ring of the same hue. The ring
-// makes it a different shape from a base's dot, readable from a few feet away; the overlay's ring line is thin
-// (3 px), so the dot carries the visibility and the ring the shape.
+// Summit marker: a white-rimmed dot inside a ring of the same hue. The dot carries visibility, the thin ring makes
+// it a different shape from a base's dot
 const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f;
-// Near-miss base (N, debug): a ring around the camp's disk and a small dot at its center, both black. Every bright hue
-// is taken (bases, summits, runs), and black on the gray background reads as a dark outline, unlike anything else.
-// A ring rather than a filled disk, so it never looks like a base.
+// Near-miss base (N, debug): a black ring and center dot. Black is the one color left free, and a ring never looks
+// like a base
 const vec4 NEAR_MISS_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
 const float NEAR_MISS_DOT_MM = 6.0f;
-// Raw runs (debug, X): plain thin lines through each run's cells, one color per summit, so you can tell
-// which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
-// magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
+// Raw runs (debug, X): one color per summit, to tell runs apart where they cross. None matches a base, summit or
+// gray; at most 6 runs means at most 6 summits
 const vec3 RUN_RGB[6] = { vec3(1.0f, 0.95f, 0.1f), vec3(0.25f, 1.0f, 0.3f), vec3(0.1f, 0.95f, 0.95f),
 						  vec3(1.0f, 1.0f, 1.0f), vec3(1.0f, 0.2f, 0.2f), vec3(0.6f, 0.4f, 1.0f) };	// Yellow, green, cyan, white, red, violet
-// Run strips, by grade: green, a saturated blue, and charcoal for black (dark enough to read as
-// black on lit sand, light enough not to vanish on shaded sand). Edge and fill opacity are kRunEdgeAlpha /
-// kRunFillAlpha (params.hpp); the width is kRunStripWidthMm.
+// Run strips by grade: green, saturated blue, and charcoal for black (reads as black on lit sand, still visible on
+// shaded sand). Opacity and width are in params.hpp
 const vec3 GRADE_RGB[3] = { vec3(0.1f, 0.8f, 0.2f), vec3(0.1f, 0.35f, 1.0f), vec3(0.2f, 0.2f, 0.22f) };
-// Raw runs under the smoothed ones (on by default; X hides them): thinner and half see-through in the same color, so you can see how
-// far smoothing moved each run off its cells
+// Raw runs under the smoothed ones (X): thinner and half see-through, to show how far smoothing moved each run
 const float RAW_RUN_LINE_MM = 2.0f;
 const float RAW_RUN_ALPHA = 0.5f;
 
@@ -127,9 +117,8 @@ const float CORNER_STEP = 0.002f;	// Corner nudge per arrow press (screen uv, ~2
 const float COARSE_MULT = 10.0f;	// Shift + arrow multiplier
 const float CALIB_MARKER_RADIUS_MM = 35.0f;	// Ring on the selected corner (only a quarter of it is on screen)
 
-// The camera view (calibration and Space) shows a frozen snapshot: projecting the live camera image would let the camera
-// film its own projection (recursive video feedback). The snapshot is taken after projecting black
-// for a moment, so the camera sees only the sand and its auto-exposure settles on it.
+// The camera view shows a frozen snapshot: a live image would film its own projection (video feedback). It's taken
+// after projecting black briefly, so the camera sees only sand and its exposure settles
 enum SnapState { SNAP_NONE, SNAP_BLANKING, SNAP_FROZEN };
 SnapState snapState = SNAP_NONE;
 double snapStart = 0.0;					// glfwGetTime() when blanking began
@@ -253,7 +242,7 @@ int main() {
 			glfwSetWindowShouldClose(window, GLFW_TRUE);
 		}
 
-		{ // DEBUG-TEMP: report frames received per stream once per second
+		{ // Debug: frames received per stream, once a second (for performance graphs)
 			static double last = glfwGetTime();
 			if (kinect && glfwGetTime() - last >= 1.0) {
 				last = glfwGetTime();
@@ -271,7 +260,7 @@ int main() {
 }
 
 void initState() {
-	// Saved projector/Kinect alignment, or the default (full Kinect image, shown upright; v is flipped because Kinect row 0 lands at texture v = 0)
+	// Saved projector/Kinect alignment, or the default (full Kinect image, upright)
 	if (calib.load(CALIBRATION_PATH))
 		cerr << "Loaded " << CALIBRATION_PATH << endl;
 	else
@@ -349,14 +338,13 @@ void initTextures() {
 	glGenTextures(1, &colorTex);
 	glBindTexture(GL_TEXTURE_2D, colorTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, KINECT_WIDTH, KINECT_HEIGHT, 0, GL_RGBA, GL_UNSIGNED_BYTE, colorData.data());
-	// Filtering: linear, so the warped camera image (~3x enlarged on the projector, see sampleHeight in terrain_f.glsl) isn't blocky (no NaNs here, unlike the height map)
+	// Linear, so the ~3x enlarged camera image isn't blocky (no NaNs here, unlike the height map)
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 	// Unbinding
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	// Height map texture: one 32-bit float per pixel, millimeters above the sandbox floor
-	// (starts as all NaN = "no reading" until the first depth frame arrives)
+	// Height map texture: one float per pixel, mm above the sandbox floor (NaN = no reading)
 	glGenTextures(1, &heightTex);
 	glBindTexture(GL_TEXTURE_2D, heightTex);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, KINECT_WIDTH, KINECT_HEIGHT, 0, GL_RED, GL_FLOAT, terrain.heights().data());
@@ -398,15 +386,13 @@ void initKinect() {
 }
 
 void render() {
-	// Terrain is always kept current (the simulation will need it in every view);
-	// the color image is only fetched when it is being shown
+	// Terrain is always kept current; the color image is only fetched when shown
 	updateTerrain();
 	// Skiers move every frame, before anything below can return early (the camera snapshot), so they never stall
 	updateSkiers();
 
-	// The Resort view overrides what the terrain pass draws, for this frame only: plain gray in the height view,
-	// whatever Space selected. Nothing it overrides is changed (viewmode, showContours), so turning it off brings
-	// the normal view back exactly. Not in calibration mode, which needs the camera image.
+	// The Resort view overrides the terrain pass for this frame only (plain gray, height view) without changing
+	// viewmode or showContours, so turning it off restores the normal view. Not in calibration mode
 	const bool resortActive = showResortView && !calibrating;
 	const int drawViewmode = resortActive ? 1 : viewmode;
 	// Every camera view (calibration and Space) shows a frozen snapshot, never the live feed
@@ -415,8 +401,7 @@ void render() {
 	} else {
 		if (snapState == SNAP_NONE) startSnapshot();
 		if (snapState != SNAP_FROZEN) {
-			// Taking a snapshot: project nothing (the frame was already cleared to black) and throw away
-			// camera frames that may still show the projection, then freeze the first clean one
+			// Taking a snapshot: project black, skip frames that may still show the projection, freeze the first clean one
 			if (glfwGetTime() - snapStart < SNAP_BLANK_SEC) {
 				if (kinect) kinect->getColor(colorData);
 				return;
@@ -436,8 +421,8 @@ void render() {
 	glBindTexture(GL_TEXTURE_2D, drawViewmode == 0 ? colorTex : heightTex);
 
 	// Send uniforms to the terrain shader
-	// Screen uv -> Kinect uv. The live camera view (Space) shows the whole Kinect frame, upright, rather than
-	// the calibrated crop; calibration mode keeps the crop, since that is what the corners are lined up against
+	// Screen uv -> Kinect uv. The camera view (Space) shows the whole frame upright; calibration keeps the crop it's
+	// lined up against
 	const bool fullCameraView = drawViewmode == 0 && !calibrating;
 	mat3 xform = fullCameraView ? Calibration().homography() : calib.homography();
 	glUniformMatrix3fv(uniXform, 1, GL_FALSE, value_ptr(xform));
@@ -472,8 +457,7 @@ void render() {
 }
 
 void updateSkiers() {
-	// Real time since the last frame: skiers move by speed x elapsed time, so they ski at the same speed at any frame
-	// rate. The first frame has nothing to measure from, so it moves nobody
+	// Elapsed time, so skiers keep the same speed at any frame rate. The first frame moves nobody
 	const double now = glfwGetTime();
 	const float dt = lastFrameTime < 0.0 ? 0.0f : float(now - lastFrameTime);
 	lastFrameTime = now;
@@ -517,15 +501,13 @@ void updateTerrain() {
 	glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, KINECT_WIDTH, KINECT_HEIGHT, GL_RED, GL_FLOAT, heights.data());
 	glBindTexture(GL_TEXTURE_2D, 0);
 
-	// Rebuild only once the sand has settled into a new shape (hands out, version changed), not every frame:
-	// the analysis can only change when the sand does, and mid-dig shapes aren't worth analyzing
+	// Rebuild only once the sand settles into a new shape (calm and version changed), not mid-dig
 	if (terrain.version() != terrainGrid.builtVersion() && terrain.isCalm(glfwGetTime()))
 		rebuildAnalysis();
 }
 
 void rebuildAnalysis() {
-	// The one place the terrain grid and the resort analysis are rebuilt, always together, so the
-	// analysis describes exactly the grid it was built from.
+	// The one place the grid and the analysis are rebuilt, always together, so they always match.
 	// Why, for the log (read before the rebuild overwrites the grid's version)
 	const string why = terrainGrid.empty() ? "first grid"
 		: terrainGrid.builtVersion() < 0 ? "calibration changed"
@@ -534,8 +516,7 @@ void rebuildAnalysis() {
 	const auto start = chrono::steady_clock::now();
 	terrainGrid.rebuild(terrain, calib.homography());
 	terrain.clearPendingChanges();	// The grid now holds every committed change: count only what moves after it
-	// The result on screen fades out: if a fade was still running, the one fading in becomes the old one and the
-	// fade restarts, and anything older is dropped (this assignment releases it)
+	// The result on screen fades out; if a fade was running, it restarts and anything older is dropped
 	fadingOut = resort;
 	fadeStart = glfwGetTime();
 	resort = buildResortAnalysis(terrainGrid, resort);	// New result swapped in whole; the old one goes to the hysteresis
@@ -559,16 +540,13 @@ void rebuildAnalysis() {
 //              #1   6/6 starts reach a base
 //                     slot 0  green 31 deg,  441 mm long (430 smoothed), fall line 83 mm, to base 1, climbs 0.8 mm
 //
-// The numbers to tune with:
-//  - Bases: each camp's relief against kCampMaxReliefMm (a camp at the limit means the low ground is barely flat
-//    enough); the near-miss base (a camp that isn't one), its percentage of the best camp's drainage against
-//    kBaseOnRatio: lower kBaseOnRatio under it and that camp becomes a base too.
-//  - Summits: relief is what kSummitMinReliefMm is compared against; the closest low-relief rejections are the
-//    near misses (only 3, since most rejections are ~1 mm noise bumps); merged lists every candidate the merge
-//    removed and how far it was from the summit that absorbed it (the nearest), against kSummitMergeRadiusMm.
-//  - Runs: few starts reaching a base, or many cells reaching none, on a pile means kMaxRunSlopeDeg is too strict
-//    for real sand (or kMaxClimbMm too tight for its noise); a fall line under 80 mm stopped on a local dip
-//    before kLeadInMm; a run much longer than the straight line to its base wandered to avoid steepness.
+// Tuning with it:
+//  - Bases: a camp's relief near kCampMaxReliefMm means barely flat; a near miss's % against kBaseOnRatio shows
+//    how far that threshold would have to drop for it to become a base
+//  - Summits: relief vs kSummitMinReliefMm (the 3 closest low-relief rejections are the near misses); merged
+//    candidates with their distance vs kSummitMergeRadiusMm
+//  - Runs: few starts reaching a base, or many cells reaching none, means kMaxRunSlopeDeg (or kMaxClimbMm) is too
+//    strict; a fall line under kLeadInMm stopped on a dip; a run much longer than the straight line wandered
 void logRebuild(const string &why, double totalMs) {
 	ostringstream out;		// Own stream, so the number formatting doesn't stick to cerr
 	out << fixed << setprecision(0);
@@ -688,13 +666,10 @@ void logRebuild(const string &why, double totalMs) {
 }
 
 // ---- Resort view (R) ---------------------------------------------------------------------------
-// The resort analysis on plain gray, one layer per part (bases, summits, runs). Two kinds of layer:
-//  - per-cell layers (paint...Layer) color grid cells. They are painted, bottom first, into the overlay's one
-//    image, which is repainted only when the result or the drainage toggle changes and is drawn every frame
-//    as a single full-frame square;
-//  - marker layers (add...Layer) add overlay shapes every frame, on top of the image, in call order.
-// A new layer is one layer function plus one call in addResortView. Only final results are drawn (chosen bases,
-// final summits and runs), never the candidates that lost.
+// The resort analysis on plain gray, one layer per part. Two kinds of layer:
+//  - per-cell (paint...Layer): painted bottom first into the overlay's image, repainted only on change
+//  - markers (add...Layer): overlay shapes added every frame on top, in call order
+// A new layer is one function plus one call in addResortView. Final results only, never losing candidates
 
 void addResortView() {
 	if (!resort) return;
@@ -738,9 +713,8 @@ void paintBaseCampLayer(vector<u8vec4> &image) {
 			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
 }
 
-// Near-miss base (debug, N): the camp that was found but didn't become a base, because too little sand drains
-// to it (see nearMissBase). A tuning aid for kBaseOnRatio, so it is off by default: the view otherwise shows final
-// results only.
+// Near-miss base (debug, N): the camp that didn't become a base (see nearMissBase). A kBaseOnRatio tuning aid,
+// off by default since the view otherwise shows final results only
 void addNearMissLayer() {
 	const int camp = nearMissBase(*resort);
 	if (camp < 0) return;
@@ -758,8 +732,7 @@ void addBaseCenterLayer() {
 	}
 }
 
-// Summits: a ring around a white-rimmed dot on each final summit. Only the summits themselves: the
-// rejected and merged candidates stay in the result's debug lists (their counts are in the log), not on screen.
+// Summits: a ring around a white-rimmed dot on each final summit (rejected candidates are only in the log)
 void addSummitLayer() {
 	for (const Summit &s : resort->summits) {
 		const ivec2 c = TerrainGrid::cellOf(s.idx);
@@ -770,16 +743,13 @@ void addSummitLayer() {
 	}
 }
 
-// The runs' cross-fade after the last rebuild: 0 at the swap, rising to 1 over kRunFadeSec, 1 once it's done (and before
-// the first rebuild). One clock for the strips and the skiers, so a skier fades exactly as its run's strip does.
+// Runs' cross-fade: 0 at a swap, rising to 1 over kRunFadeSec (1 when idle). Shared by strips and skiers
 float runFade() {
 	return glm::clamp(float((glfwGetTime() - fadeStart) / kRunFadeSec), 0.0f, 1.0f);
 }
 
-// The bases in the normal view, over the height map: each camp as a soft disk in its base's hue, with the white-rimmed
-// dot at its center, as in the Resort view. Drawn before the runs, so the runs come down into the camp over it.
-// Cross-faded with the runs on a rebuild: a base that moved fades out while the new one fades in; one that stayed (the
-// same center cell) is drawn once at full strength, so unchanged rebuilds don't blink.
+// The bases in the normal view: a soft disk plus the center dot, drawn before the runs. Cross-faded with the runs;
+// a base that stayed in place is drawn once at full strength, so unchanged rebuilds don't blink
 void addBaseMarkers() {
 	if (!resort) return;
 	const float f = runFade();
@@ -802,11 +772,9 @@ void addBaseMarkers() {
 		draw(resort->bases[k], k, inResult(resort->bases[k], fadingOut.get()) ? 1.0f : f);
 }
 
-// Every finished run as a graded strip: greens first, then blues, then blacks, so where runs overlap the steepest
-// sit on top. Shared by the normal view and the Resort view's run layer.
-// For kRunFadeSec after a rebuild, the old result's runs fade out (alpha x (1 - f)) while the new ones fade in
-// (alpha x f), f going 0 -> 1. A run that's in both results (sameRun: unchanged sand) is drawn once, at full
-// strength: two copies at (1 - f) and f don't blend back to full, so it would visibly dim mid-fade.
+// Every finished run as a graded strip, green to black so the steepest sit on top (normal and Resort view).
+// After a rebuild, old runs fade out and new ones fade in. A run in both (sameRun) is drawn once at full strength,
+// since two copies at (1 - f) and f would visibly dim mid-fade
 void addRunStrips() {
 	if (!resort) return;
 	const float f = runFade();
@@ -832,8 +800,8 @@ void addRunStrips() {
 	}
 }
 
-// Raw runs (debug, on by default, X toggles): each chosen run's cell path, how the search itself sees the sand, drawn thin and half
-// see-through under the smoothed run, to compare the two. One strip per step, a dot at each cell for the 45-degree turns.
+// Raw runs (debug, X): each chosen run's cell path, thin and half see-through under the smoothed run.
+// One strip per step, a dot at each cell for the 45-degree turns
 void addRawRunLayer() {
 	for (int k : resort->debug.chosenRuns) {
 		const RawRun &r = resort->debug.rawRuns[k];
@@ -846,9 +814,8 @@ void addRawRunLayer() {
 	}
 }
 
-// Save the grid the current resort analysis was built from, to replay in resort_test (any command that takes a
-// terrain name takes the file's path). The grid, not the live sand: it's what the on-screen result and the last
-// log lines describe. Each save gets a new file, named by time so saves from different runs never collide.
+// Save the grid the current analysis was built from (what's on screen and in the log), to replay in resort_test.
+// Each save gets a new, time-stamped file
 void saveGrid() {
 	if (terrainGrid.empty()) { cerr << "No terrain grid yet (it's built on the first calm rebuild)" << endl; return; }
 	const string dir = PROJECT_DIR "tests/grids/";	// Ignored by git: saves are scratch
@@ -872,7 +839,7 @@ void logGridSize() {
 }
 
 void addDebugMarkers() {
-	// Checks for the Done-when of the terrain grid: compare these against the projected image and a ruler
+	// Alignment checks: compare these against the projected image and a ruler
 	const vec4 PEAK_COLOR(1.0f, 0.45f, 0.0f, 0.9f);	// Orange
 	const float CORNER_RADIUS_MM = 15.0f;			// Only a quarter of each corner dot is on screen
 	const float TICK_RADIUS_MM = 3.0f;

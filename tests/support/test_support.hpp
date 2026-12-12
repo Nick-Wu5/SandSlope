@@ -8,7 +8,7 @@
 #include "ascii_view.hpp"
 
 // What every resort_test suite shares: the PASS / FAIL check, the height printer, the terrain lists, and where the
-// synthetic terrains put their features. The suites themselves are declared in suites.hpp.
+// synthetic terrains put their features. The suites themselves are declared in suites.hpp
 
 // Checks that failed so far; main returns it as the exit code
 extern int failures;
@@ -27,9 +27,8 @@ extern const std::vector<std::string> RUN_TERRAINS;
 // Cell containing the point (xMM, yMM), measured from the bottom-left corner of the box
 int cellAtMM(float xMM, float yMM);
 
-// Where each synthetic terrain's peaks were placed by its generator (mm from the bottom-left corner), so the
-// tests can compare what they find against what was built. Must match synth_terrain.cpp. None for flat, ridge
-// (its crest is a line) and crater (a ring).
+// Where each synthetic terrain's peaks were placed (mm from bottom-left), to compare against what's found.
+// Must match synth_terrain.cpp; none for flat, ridge and crater
 std::vector<glm::vec2> designedPeaks(const std::string &name);
 
 // Where the fingerprint goes with +print: on the cone's (or ridge's) east flank, on the middle row

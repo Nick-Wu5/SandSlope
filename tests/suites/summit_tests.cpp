@@ -1,5 +1,5 @@
 // resort_test, summits: The circular neighborhoods, the candidate search (checked against a slow
-// reference), relief, and the merge.
+// reference), relief, and the merge
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -35,7 +35,7 @@ void testDisks() {
 	for (Row row : { Row{ "candidate disk", disk40, kSummitPeakRadiusMm, false },
 					 Row{ "relief disk", disk150, kSummitReliefRadiusMm, true } }) {
 		// Expected size: the circle's area in cells (minus one without the center). The square window of the
-		// same radius, for comparison: what a plain (2r+1) x (2r+1) loop would have visited.
+		// same radius, for comparison: what a plain (2r+1) x (2r+1) loop would have visited
 		const float expected = PI * row.r * row.r / cellArea - (row.center ? 0.0f : 1.0f);
 		const int squareCells = (2 * (int)ceil(row.r / CELL_W_MM) + 1) * (2 * (int)ceil(row.r / CELL_H_MM) + 1);
 		printf("%-15s r = %3.0f mm, center %-8s %5zu offsets  (pi r^2 / cell area = %6.1f; square window %d cells)\n",
@@ -70,7 +70,7 @@ void testDisks() {
 		  "candidate disk: leaving out the center removes exactly one offset");
 
 	// One cell = two characters wide, so the circle prints round (terminal characters are ~2x tall).
-	// Rows top-down (dj from + to -), like the box maps.
+	// Rows top-down (dj from + to -), like the box maps
 	const int R = (int)ceil(kSummitPeakRadiusMm / CELL_H_MM);
 	set<pair<int, int>> in;
 	for (const Offset &o : disk40) in.insert({ o.di, o.dj });
@@ -84,7 +84,7 @@ void testDisks() {
 }
 
 // The candidate rule checked the slow, obvious way: the whole disk, in plain row-by-row order, with no early
-// return. If findCandidates (nearest first, early return) ever disagrees with this, the speed-up changed the answer.
+// return. If findCandidates (nearest first, early return) ever disagrees with this, the speed-up changed the answer
 static vector<int> candidatesReference(const vector<float> &h, const vector<Offset> &disk) {
 	vector<Offset> scan = disk;
 	sort(scan.begin(), scan.end(), [](const Offset &a, const Offset &b) { return a.dj != b.dj ? a.dj < b.dj : a.di < b.di; });
@@ -103,9 +103,8 @@ static vector<int> candidatesReference(const vector<float> &h, const vector<Offs
 	return out;
 }
 
-// An exactly flat top: what the tie-break is for. Real sand never ties exactly, so this cuts the
-// noisy plateau flat at 139 mm by hand: every cell above that becomes the very same float. Then compares the
-// real rule against the two rules without a tie-break, counting candidates on the flat top.
+// An exactly flat top, what the tie-break is for: the noisy plateau cut flat at 139 mm by hand (real sand never
+// ties exactly). Compares the real rule against the two rules without a tie-break
 static void testExactTies(vector<float> h, const vector<Offset> &disk40) {
 	const float cut = TERRAIN_BASE_MM + 139.0f;
 	int tied = 0, lowestTied = -1;
@@ -158,7 +157,7 @@ static bool sameCandidates(const vector<SummitCandidate> &a, const vector<Summit
 }
 
 // The expected summits per terrain (the handoff's table, plus edgepile and shoulder), checked on a list of summit
-// cells, highest first. via names the code that produced the list, so a failure says which path broke.
+// cells, highest first. via names the code that produced the list, so a failure says which path broke
 static void checkSummitTable(const string &name, const vector<int> &summitIdx, const string &via) {
 	const vector<glm::vec2> peaks = designedPeaks(name);
 	auto nearPeak = [&](size_t s, int k) {
@@ -202,7 +201,7 @@ void testSummits(const string &name) {
 	const double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
 
 	// Two kinds of candidate: noise bumps on the floor (relief ~1 mm; the relief test drops them), and peaks of the
-	// shapes. 5 mm is far above the noise and far below any shape. Anything in between would be a bug.
+	// shapes. 5 mm is far above the noise and far below any shape. Anything in between would be a bug
 	const float SHAPE_MM = 5.0f, FLOOR_MM = 1.0f;
 	vector<int> onShape;
 	int onFloor = 0, between = 0;
@@ -235,11 +234,11 @@ void testSummits(const string &name) {
 
 	check(between == 0, "every candidate is on the floor (within 1 mm of base sand) or on the shape (> 5 mm up)");
 	if (name == "ridge") {
-		// No expected count: a level crest is a row of near-ties, so the noise picks the candidates. Recorded only.
+		// No expected count: a level crest is a row of near-ties, so the noise picks the candidates. Recorded only
 		printf("ridge: %zu candidates along the crest (recorded, not checked)\n", onShape.size());
 	} else {
 		// Each designed peak has exactly one candidate near it, and there are no others. Near = within 30 mm:
-		// a cell or two on a pointed peak; anywhere on the plateau's ~26 mm-radius flat top.
+		// a cell or two on a pointed peak; anywhere on the plateau's ~26 mm-radius flat top
 		const float NEAR_MM = 30.0f;
 		bool eachPeakOne = true;
 		for (glm::vec2 d : peaks) {
@@ -311,11 +310,11 @@ void testSummits(const string &name) {
 	check(keptOnFloor == 0, "every floor (noise) candidate is rejected");
 	check(matchesReference, "relief matches the slow version (every cell in the box within the radius)");
 	if (name == "cone")
-		check(coneRelief > 80.0f && coneRelief < 95.0f,
-			  "cone: relief ~90 mm, not 120 (the 200 mm cone is wider than the 150 mm look-around)");
+		check(coneRelief > 115.0f && coneRelief < 125.0f,
+			  "cone: relief ~120 mm, its full height (the 200 mm look-around reaches the cone's foot)");
 	if (name == "bump") check(bumpRelief > 45.0f && bumpRelief < 52.0f, "bump: relief ~50 mm, rejected");
 	// Summits expected after the relief test, per terrain. Ridge: recorded only. Shoulder: 2 is the known
-	// limitation (the flank bump passes relief); the merge then removes it.
+	// limitation (the flank bump passes relief); the merge then removes it
 	const vector<pair<string, int>> keptExpected = { { "flat", 0 }, { "cone", 1 }, { "bump", 0 }, { "piles20", 2 },
 		{ "piles10", 2 }, { "plateau", 1 }, { "edgepile", 1 }, { "shoulder", 2 } };
 	for (const auto &[terrain, expected] : keptExpected)
@@ -421,7 +420,7 @@ void testSummits(const string &name) {
 	const shared_ptr<const ResortAnalysis> again = buildResortAnalysis(h, 0, nullptr);
 	check(sameSummits(again->summits, summits), "building the result twice gives identical summits");
 	// ~3-5 ms in the (unoptimized) Debug build. The bound has headroom so a busy machine doesn't fail it at random;
-	// it is there to catch an accidental slowdown of 10x, not to measure speed.
+	// it is there to catch an accidental slowdown of 10x, not to measure speed
 	if (name == "cone") check(findMs < 10.0, "cone: the summit search takes a few ms at most (here " + to_string(findMs) + " ms)");
 
 	if (name == "plateau") testExactTies(h, disk40);
@@ -445,7 +444,7 @@ void testMerge() {
 		  "close pair, lower one listed first: the higher one is kept");
 
 	// A chain: P - Q 21 cells (99 mm), Q - R 99 mm, P - R 198 mm. Q is merged into P; R is NOT merged into Q,
-	// because Q was dropped and dropped candidates don't block anything. So P and R both stay.
+	// because Q was dropped and dropped candidates don't block anything. So P and R both stay
 	const SummitCandidate P = at(40, 64, 100), Q = at(61, 64, 95), R = at(82, 64, 90);
 	run({ R, Q, P }, kept, merged);
 	check(kept.size() == 2 && kept[0].idx == P.idx && kept[1].idx == R.idx && merged.size() == 1 && merged[0].idx == Q.idx,
