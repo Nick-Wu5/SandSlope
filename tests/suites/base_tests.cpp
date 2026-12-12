@@ -180,6 +180,15 @@ void testBases() {
 	check(!valley->bases.empty() && glm::distance(mmOf(valley->bases[0].centerIdx), boxCenter) < 10.0f,
 		  "valley: base 1 in the middle of the box, at the bottom of the basin");
 
+	// The near-miss base (N in the Resort view): a camp that was found but isn't a base. The valley's second camp, out
+	// on the flat, gets ~8% of the basin's sand: a near miss. On the ridge both camps are bases; on flat sand there are
+	// no camps at all.
+	printf("\n=== nearMissBase ===\n");
+	check(valley->debug.camps.size() == 2 && valley->bases.size() == 1 && nearMissBase(*valley) == valley->debug.camps[1],
+		  "valley: camp 2 (little sand drains to it) is the near-miss base");
+	check(ridge->bases.size() == 2 && nearMissBase(*ridge) == -1, "ridge: both camps are bases, so no near miss");
+	check(nearMissBase(*flat) == -1, "flat: no camps, so no near miss");
+
 	auto printed = build("cone", true);
 	bool same = printed->bases.size() == cone->bases.size();
 	for (size_t k = 0; same && k < cone->bases.size(); k++)

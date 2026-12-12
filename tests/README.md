@@ -52,7 +52,7 @@ the command applies to.
 | `all` | Every command below, one `ok` / `FAIL` line each (see [the full suite](#the-full-suite)). |
 | `terrain <name>` | The terrain as a height map. For run terrains and saved grids, also its bases and summits. `terrain runs` shows every run terrain. |
 | `drainage <name>` | Phase 3: which camp each cell's sand drains to (the flood from the camps), and each camp's score. |
-| `bases` | Phase 3: choosing one or two bases from the camps, the hysteresis that stops a base flickering, and the stickiness that keeps a camp in place. |
+| `bases` | Phase 3: choosing one or two bases from the camps, the hysteresis that stops a base flickering, the stickiness that keeps a camp in place, and the near-miss base (a camp that isn't a base; N in the Resort view). |
 | `camps <name>` | Phase 3: the base camps, the lowest flat 80 mm disk and the lowest one 250 mm from it. |
 | `summits <name>` | Phase 4: every summit candidate with its height, relief and why it was kept or rejected. |
 | `merge` | Phase 4: the rules for merging nearby summits, on hand-made cases. |

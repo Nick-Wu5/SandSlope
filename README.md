@@ -92,5 +92,6 @@ To check both settings, press **G** outside calibration mode:
 | Shift+G | Save the analyzed grid to tests/grids/ (for resort_test) |
 | R       | Toggle Resort view (debug): bases, summits, runs on gray |
 | Shift+R | Resort view: toggle the drainage tint                    |
+| N       | Resort view: ring the near-miss base (debug)             |
 | C       | Toggle calibration mode                                  |
 | Esc     | Quit                                                     |

@@ -57,6 +57,15 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 	return result;
 }
 
+int nearMissBase(const ResortAnalysis &r) {
+	for (int camp : r.debug.camps) {
+		bool isBase = false;
+		for (const Base &b : r.bases) isBase = isBase || b.centerIdx == camp;
+		if (!isBase) return camp;
+	}
+	return -1;
+}
+
 shared_ptr<const ResortAnalysis> buildResortAnalysis(const TerrainGrid &grid, shared_ptr<const ResortAnalysis> prev) {
 	return buildResortAnalysis(grid.heights(), grid.builtVersion(), std::move(prev));
 }

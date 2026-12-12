@@ -50,6 +50,11 @@ struct ResortAnalysis {
 // Anything still holding the old pointer keeps the old result alive.
 std::shared_ptr<const ResortAnalysis> buildResortAnalysis(const std::vector<float> &h, int version,
 														  std::shared_ptr<const ResortAnalysis> prev);
+// The closest near-miss base in a result: the camp that was found but didn't become a base, because too little sand
+// drains to it (under kBaseOnRatio of the best camp's, or kBaseOffRatio if it was a base last rebuild). Its center
+// cell, or -1 if every camp is a base. There is at most one: the best-drained camp always becomes a base.
+int nearMissBase(const ResortAnalysis &r);
+
 // The same, reading the heights and version from the terrain grid (what the app calls)
 std::shared_ptr<const ResortAnalysis> buildResortAnalysis(const TerrainGrid &grid,
 														  std::shared_ptr<const ResortAnalysis> prev);

@@ -89,6 +89,16 @@ void showRunTerrain(const string &name) {
 		printf("  base %zu: camp centered on cell (%3d,%3d) at (%3.0f, %3.0f) mm, %7.1f cm^3 drains to it, %zu cells\n", k + 1,
 			   c.x, c.y, p.x, p.y, bases[k].scoreCm3, bases[k].cells.size());
 	}
+	// The near-miss base (N in the Resort view), with its share of the best camp's drainage
+	if (const int miss = nearMissBase(*result); miss >= 0) {
+		const vector<int> &camps = result->debug.camps;
+		const vector<float> &score = result->debug.campScores;
+		const float best = *max_element(score.begin(), score.end());
+		const float mine = score[find(camps.begin(), camps.end(), miss) - camps.begin()];
+		const glm::vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(miss));
+		printf("  near-miss base: camp at (%3.0f, %3.0f) mm, %7.1f cm^3 drains to it = %.0f%% of the best camp (a base needs %.0f%%)\n",
+			   p.x, p.y, mine, 100.0f * mine / best, 100.0f * kBaseOnRatio);
+	}
 	for (size_t k = 0; k < summits.size(); k++) {
 		const Summit &s = summits[k];
 		const glm::ivec2 c = TerrainGrid::cellOf(s.idx);

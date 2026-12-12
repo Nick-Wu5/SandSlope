@@ -55,6 +55,7 @@ Overlay overlay;
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
 bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
 bool showDrainage = true;				// Resort view: the drainage tint under everything; toggle with Shift+R
+bool showNearMiss = false;				// Resort view: ring the near-miss base (a camp that isn't a base); toggle with N
 
 // What the overlay's one image layer holds, so the Resort view repaints it only when it would change: the result
 // it was painted from, and whether the drainage tint was in it
@@ -73,6 +74,11 @@ const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
 // makes it a different shape from a base's dot, readable from a few feet away; the overlay's ring line is thin
 // (3 px), so the dot carries the visibility and the ring the shape.
 const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f;
+// Near-miss base (N, debug): a ring around the camp's disk and a small dot at its center, both black. Every bright hue
+// is taken (bases, summits, runs), and black on the gray background reads as a dark outline, unlike anything else.
+// A ring rather than a filled disk, so it never looks like a base.
+const vec4 NEAR_MISS_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
+const float NEAR_MISS_DOT_MM = 6.0f;
 // Raw runs (Phase 5 Step 5, debug only): plain thin lines through the cell centers, one color per summit, so you
 // can tell which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
 // magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
@@ -131,6 +137,7 @@ void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
 void addRunLayer();
+void addNearMissLayer();
 void logGridSize();
 void logRebuild(const string &why, double totalMs);
 void saveGrid();
@@ -479,7 +486,7 @@ void rebuildAnalysis() {
 //   Why      terrain version 30 -> 33 (each step: 400+ Kinect pixels moved 5+ mm)
 //   Grid     94.6 to 236.4 mm, mean 152.8 mm; highest cell (107, 47)
 //   Bases    1 base
-//              camp 1  (83, 436) mm, -22 mm vs base sand, relief 8 mm      4725 cm³ drains to it   not a base: 29% of the best camp (needs 40%)
+//              camp 1  (83, 436) mm, -22 mm vs base sand, relief 8 mm      4725 cm³ drains to it   near miss (N rings it): 29% of the best camp (a base needs 40%)
 //              camp 2  (413, 473) mm, -9 mm vs base sand, relief 12 mm    16033 cm³ drains to it   base 1
 //   Summits  2 (1.7 ms)
 //              #1   at (508, 224) mm      +116 mm above base sand   relief 90 mm
@@ -491,7 +498,8 @@ void rebuildAnalysis() {
 //
 // The numbers to tune with:
 //  - Bases: each camp's relief against kCampMaxReliefMm (a camp at the limit means the low ground is barely flat
-//    enough); a camp that isn't a base, its percentage of the best camp's drainage against kBaseOnRatio.
+//    enough); the near-miss base (a camp that isn't one), its percentage of the best camp's drainage against
+//    kBaseOnRatio: lower kBaseOnRatio under it and that camp becomes a base too.
 //  - Summits: relief is what kSummitMinReliefMm is compared against; the closest low-relief rejections are the
 //    near misses (only 3, since most rejections are ~1 mm noise bumps); merged lists every candidate the merge
 //    removed and how far it was from the summit that absorbed it (the nearest), against kSummitMergeRadiusMm.
@@ -539,7 +547,8 @@ void logRebuild(const string &why, double totalMs) {
 		for (size_t b = 0; b < resort->bases.size(); b++)
 			if (resort->bases[b].centerIdx == camps[k]) baseNum = int(b);
 		if (baseNum >= 0) out << "   base " << baseNum + 1;
-		else out << "   not a base: " << 100.0f * score[k] / best << "% of the best camp (needs " << 100.0f * kBaseOnRatio << "%)";
+		else out << "   near miss (N rings it): " << 100.0f * score[k] / best << "% of the best camp (a base needs "
+				 << 100.0f * kBaseOnRatio << "%)";
 		out << '\n';
 	}
 
@@ -631,6 +640,7 @@ void addResortView() {
 	addRunLayer();			// Phase 5. First of the markers, so the base and summit dots stay on top of the runs
 	addBaseCenterLayer();	// Phase 3
 	addSummitLayer();		// Phase 4
+	if (showNearMiss) addNearMissLayer();	// Phase 3 debug, last so nothing hides it
 }
 
 // Drainage (Phase 3): every cell tinted by the base its sand drains to, gray if it drains to a camp that isn't a base
@@ -653,6 +663,17 @@ void paintBaseCampLayer(vector<u8vec4> &image) {
 	for (int k = 0; k < (int)resort->bases.size(); k++)
 		for (int idx : resort->bases[k].cells)
 			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
+}
+
+// Near-miss base (Phase 3, debug, N): the camp that was found but didn't become a base, because too little sand drains
+// to it (see nearMissBase). A tuning aid for kBaseOnRatio, so it is off by default: the view otherwise shows final
+// results only.
+void addNearMissLayer() {
+	const int camp = nearMissBase(*resort);
+	if (camp < 0) return;
+	const vec2 uv = Calibration::mmToUV(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(camp)));
+	overlay.addRing(uv, 0.5f * kCampDiameterMm, NEAR_MISS_COLOR);
+	overlay.addDot(uv, NEAR_MISS_DOT_MM, NEAR_MISS_COLOR);
 }
 
 // Base centers (Phase 3): a dot in the base's hue with a white rim, at the center of its camp
@@ -860,6 +881,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 			showResortView = !showResortView;
 			cerr << "Resort view " << (showResortView ? "on" : "off") << endl;
 		}
+		break;
+	case GLFW_KEY_N:	// Debug: Resort view, ring the near-miss base
+		showNearMiss = !showNearMiss;
+		cerr << "Resort view: near-miss base " << (showNearMiss ? "on" : "off") << endl;
 		break;
 	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell); Shift+G: save the grid
 		if (mods & GLFW_MOD_SHIFT) { saveGrid(); break; }
