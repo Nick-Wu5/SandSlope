@@ -87,11 +87,11 @@ constexpr float kLeadInMm = 80.0f;
 constexpr float kSameFaceJoinMm = 80.0f;
 // Runs kept per summit, each on a different face, and in total over all summits (tallest summits first). Six runs
 // is about what reads clearly on a sandbox from across the room.
-constexpr int kMaxRunsPerSummit = 4;
+constexpr int kMaxRunsPerSummit = 3;
 constexpr int kMaxRunsTotal = 6;
 // Width of a run's drawn strip, mm (6 cm: reads as a ski run from across the room). Also what "overlapping" means
 // when choosing runs: two strips overlap wherever their center lines are closer than this.
-constexpr float kRunStripWidthMm = 60.0f;
+constexpr float kRunStripWidthMm = 40.0f;
 // Two runs are redundant if more than this share of one lies within kRunStripWidthMm of the other: their strips
 // would be painted over each other for most of the way, and read as one run. Runs from different faces still meet
 // near the base they share: with 60 mm strips the kept runs on the test terrains overlap 25-45% (cliffcone 45%),
