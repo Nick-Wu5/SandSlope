@@ -12,6 +12,12 @@
 //   ./build/resort_test search <run terrain|all>                        Phase 5 search outward from every base
 //   ./build/resort_test rawruns <run terrain|all>                       starts around each summit and the raw runs
 //   ./build/resort_test choose <run terrain|rules|all>                  same faces and the runs kept (rules: hand-made)
+//   ./build/resort_test sample [run terrain]                           Phase 6: sampling a run (straight line, then the
+//                                                                       terrain's real runs; cone if none given)
+//   ./build/resort_test motion                                          Phase 6: skier motion and carving
+//   ./build/resort_test spawn                                           Phase 6: spawning, seeding, fades and removal
+//   ./build/resort_test rebuild                                         Phase 6: skiers carried over or faded out on a rebuild
+//   ./build/resort_test sprites                                         Phase 6: the skier images as texture layers
 //   ./build/resort_test labels                                          orientation check for the label printer
 //   ./build/resort_test paths                                           orientation check for the path printer
 //   ./build/resort_test drainage <flat|cone|ridge|valley|all>           which camp each cell drains to, camp scores
@@ -30,7 +36,7 @@
 //
 // This file only picks the command. The rest of tests/:
 //   suites/    one file per area, declared in suites.hpp: terrain_tests, grid_tests, base_tests (Phase 3),
-//              summit_tests (Phase 4), run_tests (Phase 5)
+//              summit_tests (Phase 4), run_tests (Phase 5), skier_tests (Phase 6)
 //   support/   what the suites share: test_support (check, printHeights, terrain lists), synth_terrain (the
 //              synthetic terrains), ascii_view (the text printers)
 
@@ -49,6 +55,7 @@ using namespace std;
 static const vector<vector<string>> ALL_COMMANDS = {
 	{ "terrain", "runs" }, { "drainage", "all" }, { "bases" }, { "camps", "all" },
 	{ "summits", "all" }, { "merge" }, { "disk" }, { "search", "all" }, { "rawruns", "all" }, { "choose", "all" }, { "smooth", "all" }, { "grade", "all" },
+	{ "sample" }, { "motion" }, { "spawn" }, { "rebuild" }, { "sprites" },
 	{ "pq" }, { "grid" }, { "gridfile" }, { "slope" }, { "paths" }, { "labels" },
 };
 
@@ -131,6 +138,16 @@ static bool runCommand(const vector<string> &args) {
 			for (const string &name : RUN_TERRAINS) testGrade(name);
 		} else
 			testGrade(which);
+	} else if (cmd == "sample") {
+		testSampleRun(argc > 2 ? argv(2) : "cone");
+	} else if (cmd == "motion") {
+		testMotion();
+	} else if (cmd == "spawn") {
+		testSpawn();
+	} else if (cmd == "rebuild") {
+		testRebuild();
+	} else if (cmd == "sprites") {
+		testSprites();
 	} else if (cmd == "disk") {
 		testDisks();
 	} else if (cmd == "merge") {
@@ -210,6 +227,11 @@ int main(int argc, char **argv) {
 				"       resort_test smooth <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>   (one terrain: also writes build/smooth_<name>.svg)\n"
 				"       resort_test grade <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>\n"
 				"       resort_test <command> tests/grids/<saved grid>.txt   (a grid saved with Shift+G, in place of a name)\n"
+				"       resort_test sample [<run terrain>]   (Phase 6: sampling a run; cone if none given)\n"
+				"       resort_test motion                   (Phase 6: skier motion and carving)\n"
+				"       resort_test spawn                    (Phase 6: spawning, seeding, fades and removal)\n"
+				"       resort_test rebuild                  (Phase 6: skiers carried over or faded out on a rebuild)\n"
+				"       resort_test sprites                  (Phase 6: the skier images as texture layers)\n"
 				"       resort_test bases | disk | merge | slope | labels | paths | pq | grid | gridfile\n";
 		return 1;
 	}

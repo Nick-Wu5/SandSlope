@@ -20,6 +20,8 @@
 #include "analysis/grid_file.hpp"
 #include "analysis/resort.hpp"
 #include "render/overlay.hpp"
+#include "render/skier_renderer.hpp"
+#include "sim/skiers.hpp"
 
 using namespace std;
 using namespace glm;
@@ -57,6 +59,12 @@ shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on e
 shared_ptr<const ResortAnalysis> fadingOut;
 double fadeStart = -1e9;	// glfwGetTime() of the last swap; long ago, so nothing fades before the first rebuild
 Overlay overlay;
+// Skiers (Phase 6): they move every frame, so they live here, outside the immutable resort result. Told about every
+// rebuild (onResultSwap) and moved once a frame (updateSkiers), whatever the view, so they keep skiing while hidden.
+SkierSystem skiers;
+SkierRenderer skierRenderer;
+double lastFrameTime = -1.0;			// glfwGetTime() of the previous frame, for the skiers' frame time (-1: none yet)
+bool showSkierStats = false;			// Debug: log skier count, draw calls and frame rate once a second; toggle with K
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
 bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
 bool showDrainage = true;				// Resort view: the drainage tint under everything; toggle with Shift+R
@@ -149,7 +157,9 @@ void paintDrainageLayer(vector<u8vec4> &image);
 void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
+float runFade();
 void addRunStrips();
+void updateSkiers();
 void addRawRunLayer();
 void addNearMissLayer();
 void logGridSize();
@@ -288,6 +298,7 @@ void initOpenGL() {
 	glUseProgram(0);
 
 	overlay.init();
+	skierRenderer.init();
 }
 
 void initQuad() {
@@ -386,6 +397,8 @@ void render() {
 	// Terrain is always kept current (the simulation will need it in every view);
 	// the color image is only fetched when it is being shown
 	updateTerrain();
+	// Skiers move every frame, before anything below can return early (the camera snapshot), so they never stall
+	updateSkiers();
 
 	// The Resort view overrides what the terrain pass draws, for this frame only: plain gray in the height view,
 	// whatever Space selected. Nothing it overrides is changed (viewmode, showContours), so turning it off brings
@@ -442,10 +455,33 @@ void render() {
 	overlay.clear();
 	if (calibrating)	// Outline on the selected corner, so the camera image under it stays visible while lining up
 		overlay.addRing(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
+	// The runs show in the normal view (over the height map) and in the Resort view; not in calibration or the camera view
+	const bool runsShown = resortActive || (!calibrating && viewmode != 0);
 	if (resortActive) addResortView();
-	else if (!calibrating && viewmode != 0) addRunStrips();	// The normal view: the runs over the height map
+	else if (runsShown) addRunStrips();
 	if (showDebugMarkers) addDebugMarkers();	// After the Resort view, so the grid markers stay on top
 	overlay.draw();
+	if (runsShown) skierRenderer.draw(skiers);	// Wherever the runs are, after them: on top of the strips
+}
+
+void updateSkiers() {
+	// Real time since the last frame: skiers move by speed x elapsed time, so they ski at the same speed at any frame
+	// rate. The first frame has nothing to measure from, so it moves nobody
+	const double now = glfwGetTime();
+	const float dt = lastFrameTime < 0.0 ? 0.0f : float(now - lastFrameTime);
+	lastFrameTime = now;
+	skiers.update(dt, runFade());	// The same fade as the run strips, so skiers fade exactly with their runs
+
+	if (!showSkierStats) return;
+	static double statsFrom = now;	// Start of the current one-second window
+	static int frames = 0;
+	frames++;
+	if (now - statsFrom >= 1.0) {
+		cerr << "Skiers: " << skiers.all().size() << " on the sand, " << skierRenderer.lastInstances() << " drawn in "
+			 << skierRenderer.lastDrawCalls() << " draw call(s); " << frames / (now - statsFrom) << " fps" << endl;
+		statsFrom = now;
+		frames = 0;
+	}
 }
 
 bool kinectGetColor() {
@@ -496,6 +532,7 @@ void rebuildAnalysis() {
 	fadingOut = resort;
 	fadeStart = glfwGetTime();
 	resort = buildResortAnalysis(terrainGrid, resort);	// New result swapped in whole; the old one goes to the hysteresis
+	skiers.onResultSwap(resort);	// Same moment the strips' cross-fade starts: carry skiers over, or fade them with their runs
 	logRebuild(why, chrono::duration<double, milli>(chrono::steady_clock::now() - start).count());
 }
 
@@ -726,6 +763,12 @@ void addSummitLayer() {
 	}
 }
 
+// The runs' cross-fade after the last rebuild: 0 at the swap, rising to 1 over kRunFadeSec, 1 once it's done (and before
+// the first rebuild). One clock for the strips and the skiers, so a skier fades exactly as its run's strip does.
+float runFade() {
+	return glm::clamp(float((glfwGetTime() - fadeStart) / kRunFadeSec), 0.0f, 1.0f);
+}
+
 // Every finished run as a graded strip: greens first, then blues, then blacks, so where runs overlap the steepest
 // sit on top. Shared by the normal view and the Resort view's run layer.
 // For kRunFadeSec after a rebuild, the old result's runs fade out (alpha x (1 - f)) while the new ones fade in
@@ -733,7 +776,7 @@ void addSummitLayer() {
 // strength: two copies at (1 - f) and f don't blend back to full, so it would visibly dim mid-fade.
 void addRunStrips() {
 	if (!resort) return;
-	const float f = glm::clamp(float((glfwGetTime() - fadeStart) / kRunFadeSec), 0.0f, 1.0f);
+	const float f = runFade();
 	if (f >= 1.0f) fadingOut.reset();	// Fade done: let the old result go
 	auto inResult = [](const Run &run, const ResortAnalysis *other) {
 		if (other)
@@ -836,6 +879,7 @@ void cleanup() {
 	if (colorTex) { glDeleteTextures(1, &colorTex); colorTex = 0; }
 	if (heightTex) { glDeleteTextures(1, &heightTex); heightTex = 0; }
 	overlay.destroy();
+	skierRenderer.destroy();
 
 	// Shut down the Kinect
 	if (kinect) {
@@ -943,6 +987,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 	case GLFW_KEY_N:	// Debug: Resort view, ring the near-miss base
 		showNearMiss = !showNearMiss;
 		cerr << "Resort view: near-miss base " << (showNearMiss ? "on" : "off") << endl;
+		break;
+	case GLFW_KEY_K:	// Debug: log the skiers once a second (count, draw calls, frame rate)
+		showSkierStats = !showSkierStats;
+		cerr << "Skier stats " << (showSkierStats ? "on" : "off") << endl;
 		break;
 	case GLFW_KEY_X:	// Debug: Resort view, the raw runs under the smoothed ones
 		showRawRuns = !showRawRuns;

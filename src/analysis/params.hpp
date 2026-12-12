@@ -118,4 +118,74 @@ constexpr float kRunFillAlpha = 0.12f;	// Opacity of the wash inside the edges, 
 // Fixed: on every rebuild the old runs fade out and the new ones fade in over this long (s), so they never pop
 constexpr float kRunFadeSec = 1.0f;
 
+// ---- Skiers (Phase 6) -------------------------------------------------------------------------
+// Times in seconds, speeds in mm/s. Skiers live in src/sim/skiers.hpp; their parameters sit here with the others.
+
+// Tunable: the knobs to adjust at the sandbox.
+// The carve: each skier swings side to side across its run in a sine wave, tied to distance travelled (not time), so
+// the carve has the same shape at any speed.
+constexpr float kCarveWavelengthMm = 60.0f;	// One full left-right-left carve every 60 mm (2.4 in) down the run
+// How far a skier's center swings off the run's center line, either way: 6 mm (0.24 in). Keep it under 8.5 mm
+// (0.33 in), so the center stays well inside the 40 mm strip (20 mm each side of the center line) and the swing
+// reads as carving down the run, not wandering off it.
+constexpr float kCarveAmpMm = 6.0f;
+// How far the sprite turns either way from straight down the run through each carve. About the angle the carve's
+// path itself turns at its steepest (atan(2 pi * kCarveAmpMm / kCarveWavelengthMm) = 32 degrees), so the skier points
+// the way it is actually moving.
+constexpr float kCarveSwingDeg = 30.0f;
+// Speed down a run by its grade, before each skier's own jitter. Green 30 mm/s (1.2 in/s) takes about 8-10 s on a
+// typical run; steeper runs are faster, so the grades read from across the room by how the skiers move.
+constexpr float kSpeedGreenMmS = 30.0f;
+constexpr float kSpeedBlueMmS = 45.0f;	// 1.8 in/s
+constexpr float kSpeedBlackMmS = 65.0f;	// 2.6 in/s
+// Average time between new skiers at the top of each run. Tuned on real sand from 4 s: skiers came a little too often
+constexpr float kSpawnIntervalSec = 5.0f;
+// A skier's size on the sand along its longer side: 20 mm (0.8 in). Tuned on real sand from 25 mm, which looked a
+// little too big; still easy to see from across the room.
+constexpr float kSkierSizeMm = 20.0f;
+
+// Fixed: named so the code reads clearly, not meant for tuning.
+// Each skier's speed is its grade's speed times 1 +- up to this (15%), so skiers on one run spread out instead of
+// moving as a block
+constexpr float kSpeedJitter = 0.15f;
+// Each wait for the next spawn is kSpawnIntervalSec times 1 +- up to this (40%): 3 to 7 s at 5 s. Evenly timed
+// spawns would march down every run in lockstep, and runs started together would spawn together forever.
+constexpr float kSpawnJitter = 0.4f;
+// Spawning on a run pauses while it has this many skiers, and everywhere while the resort has kMaxSkiers (6 runs x 4)
+constexpr int kMaxSkiersPerRun = 4;
+constexpr int kMaxSkiers = 24;
+// Skiers placed partway down each brand-new run, so it isn't empty for the ~10 s the first one takes to come down
+constexpr int kSeedSkiersPerRun = 2;
+// A new skier fades in over this long, so it doesn't pop into view
+constexpr float kSkierFadeInSec = 0.3f;
+// A skier fades out over its last 15 mm (0.6 in) before the base, where it is removed
+constexpr float kSkierArriveFadeMm = 15.0f;
+// How many character images there are (assets/skier1.png .. skier5.png); each skier gets one at random
+constexpr int kSkierSpriteCount = 5;
+// Which way the skiers face in the images, degrees (0 = right, counterclockwise): all five face DOWN the image, toward
+// the viewer, as top-down skiing art usually does. You see their faces (goggles over a nose) and the fronts of their
+// helmets; the points beside their heads are the ski tails sticking up behind them. Each sprite is turned by
+// heading - kSpriteForwardDeg, so every character faces along its run, down the slope.
+constexpr float kSpriteForwardDeg = 270.0f;
+// Each image pixel becomes a kSpriteUpscale x kSpriteUpscale block of texels at load time, then the texture is sampled
+// with linear filtering. Linear alone blurs pixel art; nearest alone keeps it crisp but makes a continuously turning
+// sprite shimmer. Big nearest blocks sampled linearly get both: blending only happens in a thin band where two blocks
+// meet, so edges stay sharp, but that band moves smoothly as the sprite turns, instead of whole pixels popping.
+constexpr int kSpriteUpscale = 4;
+// Transparent border added around every image, in image pixels, before the upscale. Most of the art runs right to its
+// image's edge (ski tips and tails), which the quad's edge would cut off hard; the border lets it fade out like
+// every other edge of the art.
+constexpr int kSpritePadPx = 1;
+// On a rebuild, a new run "is the same run" as an old one (and its skiers carry on, untouched) if it starts from the
+// same slot of a summit within 20 mm (0.8 in) of the old run's summit, ends at the same base (one within
+// kBaseMatchRadiusMm of the old base: by place, since base numbers can swap), and is within 10% of the old length.
+// Loose enough for a rebuild of unchanged sand, whose summits move a cell or two in the noise; tight enough that a
+// run that really moved fades out and lets the new one fade in.
+constexpr float kRunMatchMm = 20.0f;
+constexpr float kRunMatchLenRatio = 0.10f;
+// Longest frame step a skier moves by. A hitch (a slow rebuild, the Kinect restarting, a debugger pause) would
+// otherwise move every skier by the whole gap at once and teleport it down the run; past this they just slow down
+// for that frame. 0.1 s is six frames at 60 Hz: far above a normal frame, so ordinary frames are never cut.
+constexpr float kMaxDtSec = 0.1f;
+
 #endif

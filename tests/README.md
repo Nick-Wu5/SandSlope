@@ -1,6 +1,6 @@
 # resort_test: testing and tuning the resort analysis
 
-`resort_test` runs the resort analysis (Phase 3 bases, Phase 4 summits, Phase 5 runs) without the Kinect, the
+`resort_test` runs the resort analysis (Phase 3 bases, Phase 4 summits, Phase 5 runs) and the skiers (Phase 6) without the Kinect, the
 projector or a window. It runs on two kinds of terrain:
 
 - **Synthetic terrains**: shapes built in code (a cone, two piles, a ridge, ...), each designed to test one thing.
@@ -65,6 +65,11 @@ the command applies to.
 | `grade <name>` | Phase 5: the finished runs, gentlest first, with their steepest 5 cm stretch, grade, and how long Phase 5 took. |
 | `grade rules` | Phase 5: steepness and the thirds-by-rank grading on hand-made runs. |
 | `smooth rules` | Phase 5: the smoothing pieces (bilinear height, downsampling, Chaikin, even resampling) on hand-made lines. |
+| `sample [<name>]` | Phase 6: sampling a run at a distance along it (point, direction, sideways direction), on a straight line and on the terrain's real runs (`cone` if none given). |
+| `motion` | Phase 6: skiers moving by frame time (the same distance at any frame rate), and the carve: how far each skier swings off its run, and a trace of one carve. |
+| `spawn` | Phase 6: seeding new runs, spawn timing, the fade in and arrival fade, 60 s on the cone (the count settles, nobody passes the base), and the per-run and total caps. |
+| `rebuild` | Phase 6: what a rebuild does to skiers: the run-matching rules, identical sand (every skier carried over, nothing moves), a changed pile (skiers on a vanished run fade with it; new runs are seeded), and two rebuilds in a row. |
+| `sprites` | Phase 6: the skier images prepared for the GPU: same-size layers with a transparent border, 4x nearest upscale, premultiplied alpha, and the right way up (with one layer printed as text). |
 | `gridfile` | Saving and reading back a grid file. |
 | `change [<before> <after>]` | When the analysis rebuilds: noise, fingerprints and a dig. With two saved grids, how far the sand moved between them and whether that rebuilds. |
 | `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors, the slope measure. |

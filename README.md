@@ -94,5 +94,6 @@ To check both settings, press **G** outside calibration mode:
 | Shift+R | Resort view: toggle the drainage tint                    |
 | N       | Resort view: ring the near-miss base (debug)             |
 | X       | Resort view: hide / show raw runs under the smoothed ones |
+| K       | Log skiers once a second: count, draw calls, frame rate (debug) |
 | C       | Toggle calibration mode                                  |
 | Esc     | Quit                                                     |

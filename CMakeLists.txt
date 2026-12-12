@@ -37,9 +37,12 @@ add_executable(SandSlope
     src/analysis/runs.cpp
     src/analysis/resort.cpp
     src/analysis/grid_file.cpp
+    src/sim/skiers.cpp
     src/render/overlay.cpp
+    src/render/skier_renderer.cpp
+    src/render/sprite_sheet.cpp
     src/render/util.cpp)
-target_include_directories(SandSlope PRIVATE src)
+target_include_directories(SandSlope PRIVATE src external/stb)
 target_link_libraries(SandSlope PRIVATE
     OpenGL::GL glfw glm::glm glad PkgConfig::FREENECT)
 
@@ -57,6 +60,7 @@ add_executable(resort_test
     tests/suites/base_tests.cpp
     tests/suites/summit_tests.cpp
     tests/suites/run_tests.cpp
+    tests/suites/skier_tests.cpp
     tests/support/test_support.cpp
     tests/support/synth_terrain.cpp
     tests/support/ascii_view.cpp
@@ -65,7 +69,11 @@ add_executable(resort_test
     src/analysis/summits.cpp
     src/analysis/runs.cpp
     src/analysis/resort.cpp
-    src/analysis/grid_file.cpp)
-target_include_directories(resort_test PRIVATE src tests)
+    src/analysis/grid_file.cpp
+    src/sim/skiers.cpp
+    src/render/sprite_sheet.cpp)
+target_include_directories(resort_test PRIVATE src tests external/stb)
 target_link_libraries(resort_test PRIVATE glm::glm)
+# The project root, so tests can read files from it (the skier images) from any working directory
+target_compile_definitions(resort_test PRIVATE PROJECT_DIR="${CMAKE_SOURCE_DIR}/")
 

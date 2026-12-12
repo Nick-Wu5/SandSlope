@@ -39,4 +39,11 @@ void testSmooth(const std::string &name, const std::string &svgPath);
 void testGradeRules();
 void testGrade(const std::string &name);
 
+// skier_tests.cpp: Phase 6, skiers
+void testSampleRun(const std::string &name);
+void testMotion();
+void testSpawn();
+void testRebuild();
+void testSprites();
+
 #endif
