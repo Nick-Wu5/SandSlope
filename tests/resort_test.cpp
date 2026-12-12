@@ -1,5 +1,6 @@
 // Standalone tests for the resort analysis (Phase 3+), on synthetic terrain: no Kinect, GL or window.
 //
+//   ./build/resort_test all                                             every test below, one line per command
 //   ./build/resort_test terrain <flat|cone|ridge|crater|all> [+print]   show synthetic terrains
 //   ./build/resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>
 //                                                                       summit test terrains (summits = all of them)
@@ -34,18 +35,32 @@
 //   support/   what the suites share: test_support (check, printHeights, terrain lists), synth_terrain (the
 //              synthetic terrains), ascii_view (the text printers)
 
+#include <chrono>
+#include <cstdio>
 #include <iostream>
 #include <string>
+#include <unistd.h>
+#include <vector>
 #include "suites/suites.hpp"
 #include "support/test_support.hpp"
 
 using namespace std;
 
-int main(int argc, char **argv) {
-	const string cmd = argc > 1 ? argv[1] : "";
+// Every command `resort_test all` runs: together they cover every check in every suite
+static const vector<vector<string>> ALL_COMMANDS = {
+	{ "terrain", "runs" }, { "flood", "all" }, { "score", "all" }, { "region", "all" }, { "bases" },
+	{ "summits", "all" }, { "merge" }, { "disk" }, { "search", "all" }, { "rawruns", "all" }, { "choose", "all" },
+	{ "pq" }, { "grid" }, { "gridfile" }, { "slope" }, { "paths" }, { "labels" },
+};
+
+// Run one command (args[0] is its name, the rest its arguments). False if there's no such command.
+static bool runCommand(const vector<string> &args) {
+	const string cmd = args.empty() ? "" : args[0];
+	const int argc = (int)args.size() + 1;	// As main's argc would be: the arguments start at argv[1]
+	auto argv = [&](int k) { return args[k - 1]; };
 	if (cmd == "terrain" && argc > 2) {
-		const string which = argv[2];
-		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		const string which = argv(2);
+		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) showTerrain(name, withPrint);
 		else if (which == "summits")
@@ -58,46 +73,46 @@ int main(int argc, char **argv) {
 		else
 			showTerrain(which, withPrint);
 	} else if (cmd == "flood" && argc > 2) {
-		const string which = argv[2];
-		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		const string which = argv(2);
+		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) testFlood(name, withPrint);
 		else
 			testFlood(which, withPrint);
 	} else if (cmd == "score" && argc > 2) {
-		const string which = argv[2];
-		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		const string which = argv(2);
+		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) testScore(name, withPrint);
 		else
 			testScore(which, withPrint);
 	} else if (cmd == "region" && argc > 2) {
-		const string which = argv[2];
-		const bool withPrint = argc > 3 && string(argv[3]) == "+print";
+		const string which = argv(2);
+		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
 			for (const char *name : { "flat", "cone", "ridge", "crater" }) testRegion(name, withPrint);
 		else
 			testRegion(which, withPrint);
 	} else if (cmd == "summits" && argc > 2) {
-		const string which = argv[2];
+		const string which = argv(2);
 		if (which == "all")
 			for (const string &name : SUMMIT_TERRAINS) testSummits(name);
 		else
 			testSummits(which);
 	} else if (cmd == "search" && argc > 2) {
-		const string which = argv[2];
+		const string which = argv(2);
 		if (which == "all")
 			for (const string &name : RUN_TERRAINS) testSearch(name);
 		else
 			testSearch(which);
 	} else if (cmd == "rawruns" && argc > 2) {
-		const string which = argv[2];
+		const string which = argv(2);
 		if (which == "all")
 			for (const string &name : RUN_TERRAINS) testRawRuns(name);
 		else
 			testRawRuns(which);
 	} else if (cmd == "choose" && argc > 2) {
-		const string which = argv[2];
+		const string which = argv(2);
 		if (which == "rules")
 			testChooseRules();
 		else if (which == "all") {
@@ -124,7 +139,56 @@ int main(int argc, char **argv) {
 	} else if (cmd == "gridfile") {
 		testGridFile();
 	} else {
-		cout << "usage: resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
+		return false;
+	}
+	return true;
+}
+
+// Every command in ALL_COMMANDS, one summary line each. A command's own output (maps, tables) goes to a scratch
+// file instead of the screen, and only its failing checks are shown: run the command on its own to see the rest.
+static void runAll() {
+	cout << "resort_test all: every command (to see one in full, run it on its own)\n";
+	const auto start = chrono::steady_clock::now();
+	for (const vector<string> &args : ALL_COMMANDS) {
+		string name;
+		for (const string &a : args) name += (name.empty() ? "" : " ") + a;
+		const int before = failures;
+
+		// Send stdout to a scratch file while the command runs. cout and printf both go through stdout's file
+		// descriptor, so flush both first: nothing printed earlier may end up in the file, or later on the screen.
+		cout.flush();
+		fflush(stdout);
+		FILE *scratch = tmpfile();
+		const int screen = dup(STDOUT_FILENO);
+		dup2(fileno(scratch), STDOUT_FILENO);
+		runCommand(args);
+		cout.flush();
+		fflush(stdout);
+		dup2(screen, STDOUT_FILENO);
+		close(screen);
+
+		const int failed = failures - before;
+		printf("  %-5s %s%s\n", failed ? "FAIL" : "ok", name.c_str(),
+			   failed ? (": " + to_string(failed) + " check(s) failed").c_str() : "");
+		// The failing checks' messages (and any terrain that couldn't be loaded), from the captured output
+		rewind(scratch);
+		char line[1024];
+		while (fgets(line, sizeof line, scratch))
+			if (string(line).find("FAIL") != string::npos || string(line).find("unknown terrain") != string::npos)
+				printf("          %s", line + string(line).find_first_not_of(' '));
+		fclose(scratch);
+	}
+	printf("(%zu commands, %.1f s)\n", ALL_COMMANDS.size(),
+		   chrono::duration<double>(chrono::steady_clock::now() - start).count());
+}
+
+int main(int argc, char **argv) {
+	const vector<string> args(argv + 1, argv + argc);
+	if (!args.empty() && args[0] == "all") {
+		runAll();
+	} else if (!runCommand(args)) {
+		cout << "usage: resort_test all                                    every test, one line per command\n"
+				"       resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
 				"       resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>\n"
 				"       resort_test summits <flat|cone|bump|piles20|piles10|plateau|ridge|edgepile|shoulder|all>\n"
 				"       resort_test terrain <steepgentle|cliffcone|pitcone|runs>\n"
