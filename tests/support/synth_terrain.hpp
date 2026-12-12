@@ -17,7 +17,7 @@ std::vector<float> cone();		// Central cone, 120 mm tall, 200 mm radius
 std::vector<float> ridge();		// 100 mm ridge running across the short side of the box, centered
 std::vector<float> crater();	// 100 mm ring ridge (radius 130 mm) around a bowl 30 mm below base sand
 
-// Summit terrains (Phase 4); with flat, cone and ridge above
+// Summit terrains; with flat, cone and ridge above
 std::vector<float> bump();		// One 50 mm bump, 60 mm radius, centered: too small to be a summit
 // Two cones, 110 mm (left) and 95 mm (right) tall, 120 mm radius, separationMM apart, centered in the box.
 // Where they overlap the surface is the taller of the two.
@@ -26,7 +26,7 @@ std::vector<float> plateau();	// 160 mm cone (200 mm radius) cut flat at 140 mm,
 std::vector<float> edgePile();	// The standard cone with its tip on the left wall: half a cone
 std::vector<float> shoulder();	// The standard cone plus a 50 mm bump on its flank, 140 mm from the tip
 
-// Run terrains (Phase 5); with cone, piles20, ridge and flat above
+// Run terrains; with cone, piles20, ridge and flat above
 // Two piles on the middle row, 350 mm apart: steep on the left (110 mm, radius 165 mm, 34 degrees) and gentle on
 // the right (90 mm, radius 177 mm, 27 degrees). For grading: every run off the gentle one should be less steep.
 std::vector<float> steepGentle();
@@ -39,7 +39,7 @@ std::vector<float> pitCone();
 // the camps must still land on the base sand around the cone
 std::vector<float> lipCone();
 
-// Base camp terrains (Phase 3); with flat, cone, crater, pitcone and lipcone above
+// Base camp terrains; with flat, cone, crater, pitcone and lipcone above
 // A standard cone against the left wall and one against the right (half cones), with a round basin 20 mm deep and
 // 200 mm in radius in the middle of the box: the lowest flat ground is the middle, not an edge
 std::vector<float> valley();

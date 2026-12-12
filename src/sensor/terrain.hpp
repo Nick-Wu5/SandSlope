@@ -10,37 +10,26 @@ constexpr float TERRAIN_BASE_MM       = 120.0f;		// Untouched base sand level ab
 constexpr float TERRAIN_DIG_DEPTH_MM  = 76.0f;		// Deepest expected dig below the base sand (3")
 constexpr float TERRAIN_MAX_HEIGHT_MM = 279.0f;		// Tallest expected sand pile above the floor (base + 6", 11" total)
 
-// Stability filter (modeled on SARndbox's FrameFilter).
-// Tuned on this sandbox (Kinect v1 ~1066 mm above the floor). At that distance the Kinect reports depth in
-// ~1.6 mm steps, and still sand shows a window variance under ~3 mm^2. Re-check these if the Kinect is moved or
-// swapped: compare raw and stable heights with D, and watch activity() / version() while the box is idle.
-constexpr float  FILTER_VALID_MIN_MM      = -10.0f;							// Samples below this height are sensor errors
-constexpr float  FILTER_VALID_MAX_MM      = TERRAIN_MAX_HEIGHT_MM + 20.0f;	// Samples above this are hands/arms: never stored
-constexpr int    FILTER_WINDOW_N          = 20;			// Frames of history per pixel (~0.67 s at 30 fps); a dig settles in ~1 s.
-														// Lower = faster settle but more hand leak
-constexpr int    FILTER_MIN_SAMPLES       = FILTER_WINDOW_N / 2;	// Valid samples needed before a pixel can be stable (warm-up only:
-																// invalid samples never evict, so the count never drops once reached)
-constexpr float  FILTER_MAX_VARIANCE_MM2  = 6.0f;		// Stable when the window's variance is at most this: ~2x still sand's
-														// variance, so idle sand stays stable while moving sand and hands don't
-constexpr float  FILTER_HYSTERESIS_MM     = 1.5f;		// Output only moves when the mean moves at least this far, about one
-														// depth step (stops contour shimmer)
-constexpr float  FILTER_ACTIVITY_FRACTION = 0.005f;		// Box is "active" when more than this fraction of region pixels show
-														// activity (idle sand sits at ~0.02-0.05%; a hand is 2-40%)
-constexpr double FILTER_CALM_SEC          = 1.5;		// Calm once activity has stayed below the threshold this long
-constexpr float  FILTER_VERSION_MIN_CHANGE_MM = 5.0f;	// A commit counts as a real change only if it moves at least this far:
-														// depth-step flips and warm-up drift commit thousands of pixels at
-														// once, but each by only ~1.5-2 mm
-constexpr int    FILTER_VERSION_MIN_PIXELS = 400;		// Real-change commits, summed across frames, that bump the version
-														// (~11 cm^2: the calibrated area is ~2.8 mm^2 per Kinect pixel);
-														// the sum restarts at each analysis rebuild (clearPendingChanges).
-														// Idle sand adds ~6 per minute (measured), so about one spurious bump an hour
+// Stability filter, modeled on FrameFilter from the UC Davis AR Sandbox (Kreylos; see README References).
+// Tuned for a Kinect v1 ~1066 mm up: depth comes in ~1.6 mm steps and still sand has window variance under
+// ~3 mm^2. If the Kinect moves, re-tune by comparing raw vs stable heights (D) and watching activity() /
+// version() while the box is idle
+constexpr float  FILTER_VALID_MIN_MM      = -10.0f;							// Below this: sensor error
+constexpr float  FILTER_VALID_MAX_MM      = TERRAIN_MAX_HEIGHT_MM + 20.0f;	// Above this: hands/arms, never stored
+constexpr int    FILTER_WINDOW_N          = 20;		// Frames per pixel (~0.67 s); lower settles faster but leaks hands
+constexpr int    FILTER_MIN_SAMPLES       = FILTER_WINDOW_N / 2;	// Valid samples before a pixel can be stable (warm-up only)
+constexpr float  FILTER_MAX_VARIANCE_MM2  = 6.0f;	// Stable at or below this variance (~2x still sand's)
+constexpr float  FILTER_HYSTERESIS_MM     = 1.5f;	// Min mean change to update the output, ~1 depth step (stops shimmer)
+constexpr float  FILTER_ACTIVITY_FRACTION = 0.005f;	// Active above this fraction of region pixels (idle ~0.03%, hand 2-40%)
+constexpr double FILTER_CALM_SEC          = 1.5;	// Calm once activity stays below the threshold this long
+constexpr float  FILTER_VERSION_MIN_CHANGE_MM = 5.0f;	// Min commit that counts as real change (noise and drift commit ~1.5-2 mm)
+// Real-change commits (summed across frames) that bump the version, ~11 cm^2 of sand.
+// Idle sand adds ~6 a minute, so about one spurious bump an hour
+constexpr int    FILTER_VERSION_MIN_PIXELS = 400;
 
-// Height map of the sand, built from Kinect depth frames.
-// Heights are millimeters above the sandbox floor.
-// Two maps are kept:
-//   raw:    the latest frame as-is (NaN = no reading), for debugging only
-//   stable: per-pixel filtered heights that ignore hands and sensor noise; the single source of
-//           truth for rendering (uploaded as a float texture) and simulation (runs, skiers)
+// Height map of the sand (mm above the sandbox floor), built from Kinect depth frames:
+//   raw:    latest frame as-is (NaN = no reading), for debugging
+//   stable: filtered heights that ignore hands and noise; the source of truth for rendering and simulation
 class Terrain {
 public:
 	Terrain(int width, int height);
@@ -48,9 +37,8 @@ public:
 	// Feed a raw depth frame (millimeters from the sensor, 0 = no reading), taken at time nowSec
 	void update(const std::vector<uint16_t> &depthMM, double nowSec);
 
-	// Pixels that count toward activity and the version (w * h flags, 1 = counted):
-	// the projected area, so the rim, walls and room outside it can't keep the box "active".
-	// The filter itself still runs on every pixel. Defaults to the whole image.
+	// Pixels (w * h, 1 = counted) that count toward activity and the version: the projected area, so the rim
+	// and room can't keep the box "active". Filtering still runs everywhere. Default: whole image
 	void setRegion(const std::vector<uint8_t> &inRegion);
 	int regionPixels() const { return regionCount; }
 
@@ -64,14 +52,12 @@ public:
 	// Row-major raw heights from the latest frame (NaN = no reading)
 	const std::vector<float> &rawHeights() const { return rawMM; }
 
-	// Bumped once FILTER_VERSION_MIN_PIXELS region pixels have committed a change of at least
-	// FILTER_VERSION_MIN_CHANGE_MM (summed across frames). Compare it for equality only: a dig bumps it many
-	// times while hands are still moving, so rerun analysis when isCalm() and version() differs from the last run
+	// Bumps once enough real change builds up (see FILTER_VERSION_*). A dig bumps it many times while hands
+	// still move, so rerun analysis when isCalm() and version() differs from the last run
 	int version() const { return ver; }
-	// Forget the change commits that haven't bumped the version yet. Call when the analysis is rebuilt: it already
-	// sees those changes, so only what changes after it should count toward the next bump
+	// Drop change not yet counted in a bump; call on analysis rebuild, which already sees it
 	void clearPendingChanges() { pendingChangeCount = 0; }
-	// Region pixels showing activity in the latest frame (above-band samples + stable-window pixels with high variance)
+	// Region pixels active in the latest frame (above-band samples + high-variance windows)
 	int activity() const { return activeCount; }
 	// Activity above this many pixels means the box is active (FILTER_ACTIVITY_FRACTION of the region)
 	int activityThreshold() const { return (int)(FILTER_ACTIVITY_FRACTION * regionCount); }
@@ -85,10 +71,8 @@ private:
 	std::vector<float> rawMM;		// Latest frame's heights (NaN = no reading)
 	std::vector<float> stableMM;	// Filtered output
 
-	// Per-pixel circular buffer of the last FILTER_WINDOW_N *valid* raw sensor depths (mm), pixel-major:
-	// pixel i owns circularBuf[i*N .. i*N + N-1]; 0 = empty slot (only before the window first fills).
-	// Each pixel has its own write position that advances only on a valid sample, so a new sample
-	// always replaces that pixel's oldest one, even if the pixel drops out often.
+	// Last FILTER_WINDOW_N *valid* depths per pixel (mm, 0 = empty slot); pixel i owns circularBuf[i*N .. i*N+N-1].
+	// Each pixel's write position advances only on a valid sample, so new samples always replace the oldest
 	std::vector<uint16_t> circularBuf;
 	std::vector<uint8_t> head;		// Per pixel: index (0..N-1) of its oldest sample, overwritten next
 
@@ -101,8 +85,7 @@ private:
 	int regionCount;
 
 	int ver = 0;
-	int pendingChangeCount = 0;		// Region commits of at least FILTER_VERSION_MIN_CHANGE_MM since the last version bump
-									// or clearPendingChanges
+	int pendingChangeCount = 0;		// Real-change commits since the last bump or clearPendingChanges
 	int activeCount = 0;
 	int framesSeen = 0;				// Frames received; the box counts as active until the window has filled once
 	double lastActiveSec = 0.0;

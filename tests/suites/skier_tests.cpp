@@ -1,4 +1,4 @@
-// Phase 6, skiers: sampling a run, and (later steps) skier motion, spawning and rebuilds.
+// resort_test, skiers: sampling a run, motion, spawning, rebuilds and sprites
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -40,7 +40,7 @@ static bool wellFormed(const RunSample &p) {
 		   fabs(dot(p.tangent, p.normal)) < 1e-4f && fabs(crossTN - 1.0f) < 1e-4f;
 }
 
-// Step 1, on a straight line: where every sample must land is known exactly (start + s along the direction)
+// Sampling, on a straight line: where every sample must land is known exactly (start + s along the direction)
 static void testSampleStraight() {
 	printf("=== sample: straight run ===\n");
 	// 30 degrees, 101 mm long: 50 full 2 mm gaps and a last one of 1 mm, so the short last segment gets tested too
@@ -77,7 +77,7 @@ static void testSampleStraight() {
 	check(distance(after.point, run.pts.back()) < 1e-5f, "s past lengthMm clamps to the end");
 }
 
-// Step 1, on the real runs Phase 5 builds on a terrain
+// Sampling, on the real runs built on a terrain
 static void testSampleReal(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -87,7 +87,7 @@ static void testSampleReal(const string &name) {
 	}
 	const auto result = buildResortAnalysis(h, 0, nullptr);
 	printf("=== sample: %s ===  %zu run(s)\n", name.c_str(), result->runs.size());
-	if (name == "cone") check(result->runs.size() == 3, "cone: Phase 5 gives it 3 runs to sample");
+	if (name == "cone") check(result->runs.size() == 3, "cone: the analysis gives it 3 runs to sample");
 	printf("  run  slot  points  length mm  last gap  heading at start / middle / end (deg)\n");
 
 	bool endsOk = true, onPointsOk = true, formOk = true, smoothOk = true;
@@ -122,7 +122,7 @@ void testSampleRun(const string &name) {
 	testSampleReal(name);
 }
 
-// ---- Step 2: skier state and motion -----------------------------------------------------------------
+// ---- Skier state and motion -------------------------------------------------------------------------
 
 // A result holding just these runs, for skiers to point at (a skier reaches its run through its result)
 static shared_ptr<const ResortAnalysis> resultWith(vector<Run> runs) {
@@ -245,9 +245,9 @@ void testMotion() {
 	testMotionCarve();
 }
 
-// ---- Step 3: spawning and removal -------------------------------------------------------------------
+// ---- Spawning and removal ---------------------------------------------------------------------------
 
-// The cone's result, which every Step 3 check on real runs uses
+// The cone's result, which every spawning check on real runs uses
 static shared_ptr<const ResortAnalysis> coneResult() {
 	vector<float> h;
 	synth::byName("cone", h);
@@ -393,9 +393,9 @@ void testSpawn() {
 	testSpawnCaps();
 }
 
-// ---- Step 4: rebuilds -------------------------------------------------------------------------------
+// ---- Rebuilds ---------------------------------------------------------------------------------------
 
-// Heights of a named terrain, and the result Phase 5 builds on them (prev: the result before, for the hysteresis)
+// Heights of a named terrain, and the result built on them (prev: the result before, for the hysteresis)
 static shared_ptr<const ResortAnalysis> resultOf(const string &name, int version, shared_ptr<const ResortAnalysis> prev) {
 	vector<float> h;
 	synth::byName(name, h);
@@ -597,7 +597,7 @@ void testRebuild() {
 	testRebuildTwice();
 }
 
-// ---- Step 6: character sprites ----------------------------------------------------------------------
+// ---- Character sprites ------------------------------------------------------------------------------
 
 void testSprites() {
 	printf("=== sprites: the skier images as texture array layers ===\n");

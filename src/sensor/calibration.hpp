@@ -5,8 +5,7 @@
 #include <glm/glm.hpp>
 #include <vector>
 
-// Physical size of the projected image on the sand (29.75 x 23.75 in, projector pointing straight down).
-// Measure again if the projector is moved or zoomed.
+// Projected image size on the sand (29.75 x 23.75 in); re-measure if the projector moves or zooms
 constexpr float PROJ_WIDTH_MM  = 756.0f;
 constexpr float PROJ_HEIGHT_MM = 603.0f;
 
@@ -19,10 +18,9 @@ inline glm::vec2 applyHomography(const glm::mat3 &H, glm::vec2 p) {
 	return glm::vec2(q) / q.z;
 }
 
-// Projector <-> Kinect alignment.
-// Screen uv (0..1 across the projector frame, (0,0) = bottom-left) is mapped to Kinect texture uv
-// by a homography defined by where each screen corner lands in the Kinect image ("corner pin").
-// A single homography is exact for one plane, so calibrate with the sand at its base level.
+// Projector <-> Kinect alignment: a homography maps screen uv (0..1, (0,0) = bottom-left) to Kinect uv,
+// set by where each screen corner lands in the Kinect image ("corner pin").
+// Exact for one plane only, so calibrate with the sand at base level
 struct Calibration {
 	// Corner indices, in screen uv: BL = (0,0), BR = (1,0), TR = (1,1), TL = (0,1)
 	enum Corner { BL = 0, BR = 1, TR = 2, TL = 3 };
@@ -32,21 +30,20 @@ struct Calibration {
 
 	Calibration() { reset(); }
 
-	// Default: full Kinect image, shown upright (v is flipped because Kinect row 0, the image top, lands at texture v = 0)
+	// Default: full Kinect image, upright (v flipped: Kinect row 0 is the image top)
 	void reset();
 
-	// Screen uv -> Kinect uv, as a homogeneous 3x3 matrix (divide by z after multiplying; see applyHomography)
+	// Screen uv -> Kinect uv, homogeneous (use applyHomography)
 	glm::mat3 homography() const;
 
 	// Kinect pixels (w * h flags, row-major, 1 = inside) whose centers land inside the projected image
 	std::vector<uint8_t> kinectRegion(int w, int h) const;
 
-	// A physical size on the sand (mm) as a size in screen uv, and back; per axis, since projector pixels need not be square
+	// mm on the sand <-> screen uv, per axis (projector pixels need not be square)
 	static glm::vec2 mmToUV(glm::vec2 mm) { return mm / glm::vec2(PROJ_WIDTH_MM, PROJ_HEIGHT_MM); }
 	static glm::vec2 uvToMM(glm::vec2 uv) { return uv * glm::vec2(PROJ_WIDTH_MM, PROJ_HEIGHT_MM); }
 
-	// Move the projected image at corner i by delta (in screen uv): the content that was at
-	// (corner - delta) now shows at the corner, so the picture appears to shift by +delta
+	// Shift the picture at corner i by +delta (screen uv): what was at corner - delta now shows at the corner
 	void nudgeCorner(int i, glm::vec2 delta);
 
 	void flipHorizontal();	// Mirror left <-> right

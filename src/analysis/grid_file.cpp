@@ -34,8 +34,7 @@ bool loadGridHeights(const string &path, vector<float> &h, int *version, string 
 		error = path + ": bad header";
 		return false;
 	}
-	// Only the cell count has to match: the analysis indexes cells by count. The cell size is in the file for a
-	// reader; it comes from the projection size in terrain_grid.hpp, which a saved grid can't change.
+	// Only the cell count must match; the cell size is in the file for human readers only
 	if (w != GRID_W || gh != GRID_H) {
 		error = path + " is " + to_string(w) + "x" + to_string(gh) + ", this build's grid is " + to_string(GRID_W) +
 				"x" + to_string(GRID_H);

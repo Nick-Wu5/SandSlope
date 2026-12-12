@@ -11,23 +11,23 @@ void showTerrain(const std::string &name, bool withPrint);
 void showQuadrantLabels();
 void showPaths();
 
-// grid_tests.cpp: helpers shared by every phase
+// grid_tests.cpp: helpers shared by every part of the analysis
 void testPriorityQueue();
 void testGridHelpers();
 void testSlope();
 void testGridFile();
 
-// base_tests.cpp: Phase 3, bases
+// base_tests.cpp: bases
 void testDrainage(const std::string &name);
 void testBases();
 void testCamps(const std::string &name);
 
-// summit_tests.cpp: Phase 4, summits
+// summit_tests.cpp: summits
 void testDisks();
 void testSummits(const std::string &name);
 void testMerge();
 
-// run_tests.cpp: Phase 5, runs
+// run_tests.cpp: runs
 void showRunTerrain(const std::string &name);
 void testSearch(const std::string &name);
 void testRawRuns(const std::string &name);
@@ -39,7 +39,7 @@ void testSmooth(const std::string &name, const std::string &svgPath);
 void testGradeRules();
 void testGrade(const std::string &name);
 
-// skier_tests.cpp: Phase 6, skiers
+// skier_tests.cpp: skiers
 void testSampleRun(const std::string &name);
 void testMotion();
 void testSpawn();

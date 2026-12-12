@@ -4,27 +4,21 @@
 #include <vector>
 #include "analysis/grid_utils.hpp"
 #include "analysis/params.hpp"
-#include "analysis/summits.hpp"		// diskOffsets: camps use the same circular neighborhoods as the summit search
+#include "analysis/summits.hpp"		// diskOffsets
 
-// Phase 3, bases: base camps on the lowest flat ground in the box, where the runs end. A camp is a disk
-// kCampDiameterMm across that is flat enough (relief at most kCampMaxReliefMm); there are up to two, the lowest and
-// the lowest at least kCampSeparationMm from it. A Priority-Flood seeded from the camps finds how much sand drains to
-// each, and a camp becomes a base if enough does, compared with the best camp.
-// Per-cell arrays use the terrain grid's layout (see grid_utils.hpp). No GL or Kinect.
+// Bases: camps on the lowest flat ground, where the runs end. Up to two flat disks: the lowest, and the
+// lowest at least kCampSeparationMm from it. A Priority-Flood from the camps measures how much sand drains to each;
+// a camp becomes a base if enough does, compared with the best camp. No GL or Kinect
 
 // ---- Drainage ---------------------------------------------------------------------------------
 
-// Priority-Flood with watershed labels (Barnes, Lehman & Mulla 2014, https://arxiv.org/abs/1511.04463).
-// Floods the terrain upward from the seed cells, like a lake rising from them, and returns a label per cell: the
-// label of the seed whose water reaches that cell first, i.e. the seed that cell drains to. Pits fill up and spill
-// over, so a cell in a hollow still drains somewhere. Cells no seed can reach keep label -1 (can't happen on the
-// grid, which is all one piece).
-// Two refinements keep sensor noise from deciding where water goes:
-//  - the queue orders cells by water level rounded down to kFloodToleranceMm steps, so noise-sized
-//    height differences tie, and first-in-first-out order spreads water evenly across flat sand;
-//  - when a cell leaves the queue, it takes the label of its steepest-dropping finished neighbor
-//    (at least kFloodToleranceMm lower), so on slopes water still runs straight downhill.
-// h: heights in mm, one per grid cell. seeds[k] is a cell index and seedLabels[k] its label.
+// Priority-Flood with watershed labels (Barnes, Lehman & Mulla 2014, arXiv:1511.04463; see README References).
+// Raises a lake from the seed cells and labels each cell with the seed whose water reaches it first, i.e. the
+// seed it drains to. Pits fill and spill, so hollows still drain somewhere; unreachable cells keep -1.
+// Two refinements keep noise from deciding where water goes:
+//  - queue levels round down to kFloodToleranceMm steps, so noise ties and FIFO spreads water evenly on flats
+//  - a popped cell takes the label of its steepest-dropping finished neighbor, so water runs downhill on slopes
+// seeds[k] is a cell index and seedLabels[k] its label
 std::vector<int> flood(const std::vector<float> &h, const std::vector<int> &seeds, const std::vector<int> &seedLabels);
 
 // ---- Base camps -------------------------------------------------------------------------------
@@ -42,28 +36,23 @@ std::vector<Offset> campDisk();
 // The cells of the camp centered on centerIdx (only those inside the box; all of them when the camp fits)
 std::vector<int> campCells(int centerIdx);
 
-// CampStats for the camp centered on every cell, in the terrain grid's layout. meanMm and reliefMm are only
-// filled in where fits is true.
+// CampStats for a camp centered on every cell (meanMm and reliefMm only where fits)
 std::vector<CampStats> campStatsMap(const std::vector<float> &h);
 
 // True if a camp can go here: its disk fits in the box and its relief is at most kCampMaxReliefMm
 bool campFlat(const CampStats &s);
 
-// The lowest camp (lowest meanMm) that passes campFlat and whose center is at least kCampSeparationMm from every
-// center in awayFrom; -1 if there is none. Ties go to the lower cell index, so the same sand gives the same camp.
+// Lowest flat camp at least kCampSeparationMm from every center in awayFrom; -1 if none. Ties: lower cell index
 int lowestCamp(const std::vector<CampStats> &stats, const std::vector<int> &awayFrom);
 
-// Stickiness, so a camp on a broad flat floor doesn't wander with the noise between rebuilds: the previous camp
-// (center previous, or -1 for none) stays if it still passes campFlat, is still kCampSeparationMm from every center in
-// awayFrom, and sits no more than kCampStickMm above lowest (this rebuild's lowestCamp). Otherwise lowest.
+// Keeps the previous camp (or -1) if it's still flat, still far from awayFrom, and within kCampStickMm of lowest;
+// otherwise lowest. Stops a camp on a broad flat floor from wandering with the noise
 int stickyCamp(const std::vector<CampStats> &stats, int lowest, int previous, const std::vector<int> &awayFrom);
 
-// Which camp each cell's sand drains to: flood() seeded with every cell of each camp's disk, labeled with the
-// camp's position in camps (0 or 1). Every cell gets a label (the flood reaches the whole box).
+// Which camp (index into camps) each cell drains to: flood() seeded with each camp's disk
 std::vector<int> campDrainage(const std::vector<float> &h, const std::vector<int> &camps);
 
-// Drainage score of each camp, cm^3: the sand that drains to it (drainsTo, from campDrainage) standing above the
-// camp's mean height, each cell counted from 0 (a cell below the camp adds nothing; it never subtracts)
+// Drainage score of each camp, cm^3: the volume of its draining sand above the camp's mean (cells below add 0)
 std::vector<float> campScores(const std::vector<float> &h, const std::vector<int> &camps,
 							  const std::vector<CampStats> &stats, const std::vector<int> &drainsTo);
 
@@ -76,13 +65,12 @@ struct Base {
 	std::vector<int> cells;	// The camp's disk (see campCells)
 };
 
-// Hysteresis for showing a camp as a base: it needs kBaseOnRatio of the best camp's score to appear, but only
-// kBaseOffRatio to stay, so it doesn't flicker when its score hovers near the threshold. The best camp itself always
-// passes (its ratio is 1). wasPresent = the previous result had a base at (about) the same place.
+// Hysteresis: a camp needs kBaseOnRatio of the best score to appear but only kBaseOffRatio to stay, so it doesn't
+// flicker. wasPresent = the previous result had a base at about the same place
 bool keepCamp(float bestScore, float score, bool wasPresent);
 
-// True if prevBases (the previous result's bases; null on the first run) has a base whose center is within
-// kBaseMatchRadiusMm of centerIdx. Compares positions, never indices: a camp's index can change between rebuilds.
+// True if prevBases (null on the first run) has a base within kBaseMatchRadiusMm of centerIdx. By position,
+// since indices can change between rebuilds
 bool hadBaseNear(const std::vector<Base> *prevBases, int centerIdx);
 
 #endif

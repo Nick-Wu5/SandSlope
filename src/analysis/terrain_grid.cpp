@@ -7,9 +7,8 @@ vec2 TerrainGrid::cellCenterUV(int i, int j) {
 	return vec2((i + 0.5f) / GRID_W, (j + 0.5f) / GRID_H);
 }
 
-// Bilinear height sample at a Kinect uv, clamped at the image edges.
-// Same texel placement as sampleHeight in terrain_f.glsl, so the grid agrees with what the terrain shader
-// projects. No NaN check needed: the stable heights are never NaN (only the raw debug view has holes).
+// Bilinear height at a Kinect uv, clamped at the edges. Matches sampleHeight in terrain_f.glsl, so the grid agrees
+// with what's projected. Stable heights are never NaN, so no check
 static float sampleKinect(const Terrain &terrain, vec2 kinUV) {
 	const int w = terrain.width(), h = terrain.height();
 	vec2 texelPos = kinUV * vec2(w, h) - 0.5f;	// Texel space, with texel centers at integers
@@ -61,8 +60,7 @@ void TerrainGrid::sampleCells(const Terrain &terrain, const mat3 &screenToKinect
 }
 
 void TerrainGrid::blur121(const vector<float> &sampled) {
-	// Separable [1 2 1]/4 blur (a 3x3 binomial), clamped at the edges: softens single-cell sensor noise
-	// without moving features. Horizontal pass into blurredX, then vertical pass into grid.
+	// Separable [1 2 1]/4 blur, clamped at the edges: softens single-cell noise without moving features
 	auto idx = [](int i, int j) { return glm::clamp(j, 0, GRID_H - 1) * GRID_W + glm::clamp(i, 0, GRID_W - 1); };
 
 	vector<float> blurredX(GRID_W * GRID_H);

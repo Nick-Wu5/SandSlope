@@ -36,9 +36,8 @@ void Terrain::update(const vector<uint16_t> &depthMM, double nowSec) {
 		if (counted && aboveBand)			// The only way a hovering hand shows up: it never enters the window
 			activeCount++;
 
-		// 2. Retain valids: only a valid new sample enters the window, replacing this pixel's oldest one.
-		//    An invalid sample leaves the window and the statistics alone, so pixels that drop out often
-		//    (steep pile edges) keep a full window and keep updating.
+		// 2. Only valid samples enter the window (replacing the oldest); invalid ones change nothing,
+		//    so pixels that drop out often (steep pile edges) keep a full window
 		if (valid) {
 			uint16_t &oldest = circularBuf[i * FILTER_WINDOW_N + head[i]];
 			uint32_t oldVal = oldest;
@@ -85,8 +84,8 @@ void Terrain::update(const vector<uint16_t> &depthMM, double nowSec) {
 		lastActiveSec = nowSec;
 }
 
-// n^2 * variance = n*sumSq - sum^2, exact in integers (no floating-point cancellation).
-// int64: n*sumSq and sum^2 each reach ~4.6e8, too close to the uint32 limit.
+// n^2 * variance = n*sumSq - sum^2, exact in integers (no float cancellation).
+// int64 because each term reaches ~4.6e8, too close to the uint32 limit
 int64_t Terrain::spread(int i) const {
 	int64_t n = count[i];
 	return n * (int64_t)sumSq[i] - (int64_t)sum[i] * (int64_t)sum[i];

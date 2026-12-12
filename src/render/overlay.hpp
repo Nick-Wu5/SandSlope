@@ -10,7 +10,7 @@
 // (0..1 across the projector frame, (0,0) = bottom-left, same space as the terrain grid).
 // Sizes are physical millimeters on the sand, so shapes keep their true size and stay round.
 //
-// Each frame: clear(), add shapes, draw(). Runs, skiers, lifts and debug markers all draw here.
+// Each frame: clear(), add shapes, draw(). Runs, skiers and debug markers all draw here
 //
 // It also has one full-frame image layer, drawn under the shapes: a small picture stretched over the
 // whole projection, e.g. one pixel per terrain grid cell for a per-cell debug tint. The picture is

@@ -59,14 +59,14 @@ shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on e
 shared_ptr<const ResortAnalysis> fadingOut;
 double fadeStart = -1e9;	// glfwGetTime() of the last swap; long ago, so nothing fades before the first rebuild
 Overlay overlay;
-// Skiers (Phase 6): they move every frame, so they live here, outside the immutable resort result. Told about every
+// Skiers: they move every frame, so they live here, outside the immutable resort result. Told about every
 // rebuild (onResultSwap) and moved once a frame (updateSkiers), whatever the view, so they keep skiing while hidden.
 SkierSystem skiers;
 SkierRenderer skierRenderer;
 double lastFrameTime = -1.0;			// glfwGetTime() of the previous frame, for the skiers' frame time (-1: none yet)
 bool showSkierStats = false;			// Debug: log skier count, draw calls and frame rate once a second; toggle with K
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
-bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
+bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per part; toggle with R
 bool showDrainage = true;				// Resort view: the drainage tint under everything; toggle with Shift+R
 bool showNearMiss = false;				// Resort view: ring the near-miss base (a camp that isn't a base); toggle with N
 bool showRawRuns = true;				// Resort view: the raw cell paths under the smoothed runs (on by default); toggle with X
@@ -96,12 +96,12 @@ const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f
 // A ring rather than a filled disk, so it never looks like a base.
 const vec4 NEAR_MISS_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
 const float NEAR_MISS_DOT_MM = 6.0f;
-// Raw runs (Phase 5 debug, X): plain thin lines through each run's cells, one color per summit, so you can tell
+// Raw runs (debug, X): plain thin lines through each run's cells, one color per summit, so you can tell
 // which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
 // magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
 const vec3 RUN_RGB[6] = { vec3(1.0f, 0.95f, 0.1f), vec3(0.25f, 1.0f, 0.3f), vec3(0.1f, 0.95f, 0.95f),
 						  vec3(1.0f, 1.0f, 1.0f), vec3(1.0f, 0.2f, 0.2f), vec3(0.6f, 0.4f, 1.0f) };	// Yellow, green, cyan, white, red, violet
-// Run strips (Phase 5 Step 8), by grade: green, a saturated blue, and charcoal for black (dark enough to read as
+// Run strips, by grade: green, a saturated blue, and charcoal for black (dark enough to read as
 // black on lit sand, light enough not to vanish on shaded sand). Edge and fill opacity are kRunEdgeAlpha /
 // kRunFillAlpha (params.hpp); the width is kRunStripWidthMm.
 const vec3 GRADE_RGB[3] = { vec3(0.1f, 0.8f, 0.2f), vec3(0.1f, 0.35f, 1.0f), vec3(0.2f, 0.2f, 0.22f) };
@@ -688,35 +688,35 @@ void logRebuild(const string &why, double totalMs) {
 }
 
 // ---- Resort view (R) ---------------------------------------------------------------------------
-// The resort analysis on plain gray, one layer per phase. Two kinds of layer:
+// The resort analysis on plain gray, one layer per part (bases, summits, runs). Two kinds of layer:
 //  - per-cell layers (paint...Layer) color grid cells. They are painted, bottom first, into the overlay's one
 //    image, which is repainted only when the result or the drainage toggle changes and is drawn every frame
 //    as a single full-frame square;
 //  - marker layers (add...Layer) add overlay shapes every frame, on top of the image, in call order.
-// Adding a phase means adding its layer function and one call in addResortView. Only final results are drawn
-// (chosen bases, later final summits and runs), never the candidates that lost.
+// A new layer is one layer function plus one call in addResortView. Only final results are drawn (chosen bases,
+// final summits and runs), never the candidates that lost.
 
 void addResortView() {
 	if (!resort) return;
 
 	if (overlayImageFrom != resort || overlayImageDrainage != showDrainage) {
 		vector<u8vec4> image(GRID_W * GRID_H, u8vec4(0));	// Fully transparent: the gray background shows through
-		if (showDrainage) paintDrainageLayer(image);		// Phase 3, bottom: the backdrop
-		paintBaseCampLayer(image);						// Phase 3, over the drainage
+		if (showDrainage) paintDrainageLayer(image);		// Bottom: the backdrop
+		paintBaseCampLayer(image);						// Over the drainage
 		overlay.setImage(image, GRID_W, GRID_H);
 		overlayImageFrom = resort;	// Holding the result (not just its address) keeps a later one from passing for it
 		overlayImageDrainage = showDrainage;
 	}
 	overlay.addImage();
 
-	if (showRawRuns) addRawRunLayer();	// Phase 5 debug, under the smoothed runs
-	addRunStrips();			// Phase 5, as in the normal view. First of the markers, so base and summit dots stay on top
-	addBaseCenterLayer();	// Phase 3
-	addSummitLayer();		// Phase 4
-	if (showNearMiss) addNearMissLayer();	// Phase 3 debug, last so nothing hides it
+	if (showRawRuns) addRawRunLayer();	// Debug, under the smoothed runs
+	addRunStrips();			// As in the normal view. First of the markers, so base and summit dots stay on top
+	addBaseCenterLayer();
+	addSummitLayer();
+	if (showNearMiss) addNearMissLayer();	// Debug, last so nothing hides it
 }
 
-// Drainage (Phase 3): every cell tinted by the base its sand drains to, gray if it drains to a camp that isn't a base
+// Drainage: every cell tinted by the base its sand drains to, gray if it drains to a camp that isn't a base
 void paintDrainageLayer(vector<u8vec4> &image) {
 	const vector<int> &camps = resort->debug.camps;
 	vector<int> baseOfCamp(camps.size(), -1);		// Which base each camp became, if any
@@ -731,14 +731,14 @@ void paintDrainageLayer(vector<u8vec4> &image) {
 	}
 }
 
-// Base camps (Phase 3): each camp's disk, in its base's hue, more opaque than the drainage
+// Base camps: each camp's disk, in its base's hue, more opaque than the drainage
 void paintBaseCampLayer(vector<u8vec4> &image) {
 	for (int k = 0; k < (int)resort->bases.size(); k++)
 		for (int idx : resort->bases[k].cells)
 			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
 }
 
-// Near-miss base (Phase 3, debug, N): the camp that was found but didn't become a base, because too little sand drains
+// Near-miss base (debug, N): the camp that was found but didn't become a base, because too little sand drains
 // to it (see nearMissBase). A tuning aid for kBaseOnRatio, so it is off by default: the view otherwise shows final
 // results only.
 void addNearMissLayer() {
@@ -749,7 +749,7 @@ void addNearMissLayer() {
 	overlay.addDot(uv, NEAR_MISS_DOT_MM, NEAR_MISS_COLOR);
 }
 
-// Base centers (Phase 3): a dot in the base's hue with a white rim, at the center of its camp
+// Base centers: a dot in the base's hue with a white rim, at the center of its camp
 void addBaseCenterLayer() {
 	for (int k = 0; k < (int)resort->bases.size(); k++) {
 		const vec2 uv = Calibration::mmToUV(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(resort->bases[k].centerIdx)));
@@ -758,7 +758,7 @@ void addBaseCenterLayer() {
 	}
 }
 
-// Summits (Phase 4): a ring around a white-rimmed dot on each final summit. Only the summits themselves: the
+// Summits: a ring around a white-rimmed dot on each final summit. Only the summits themselves: the
 // rejected and merged candidates stay in the result's debug lists (their counts are in the log), not on screen.
 void addSummitLayer() {
 	for (const Summit &s : resort->summits) {
@@ -832,7 +832,7 @@ void addRunStrips() {
 	}
 }
 
-// Raw runs (Phase 5 debug, on by default, X toggles): each chosen run's cell path, how the search itself sees the sand, drawn thin and half
+// Raw runs (debug, on by default, X toggles): each chosen run's cell path, how the search itself sees the sand, drawn thin and half
 // see-through under the smoothed run, to compare the two. One strip per step, a dot at each cell for the 45-degree turns.
 void addRawRunLayer() {
 	for (int k : resort->debug.chosenRuns) {

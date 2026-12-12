@@ -21,8 +21,7 @@ int neighbors8(int idx, int out[8]) {
 
 vec2 heightGradient(const vector<float> &h, int idx) {
 	const ivec2 c = TerrainGrid::cellOf(idx);
-	// Neighbors on each side, clamped at the box edge: inside the box this is a central difference over
-	// two cells; on the edge it falls back to a one-sided difference over one cell
+	// Neighbors clamped at the box edge: central difference inside, one-sided on the edge
 	const int left = std::max(c.x - 1, 0), right = std::min(c.x + 1, GRID_W - 1);
 	const int down = std::max(c.y - 1, 0), up = std::min(c.y + 1, GRID_H - 1);
 	const float dzdx = (h[TerrainGrid::cellIndex(ivec2(right, c.y))] - h[TerrainGrid::cellIndex(ivec2(left, c.y))])
@@ -33,7 +32,6 @@ vec2 heightGradient(const vector<float> &h, int idx) {
 }
 
 float slopeDeg(const vector<float> &h, int idx) {
-	// The gradient points straight uphill and its length is the rise per mm in that direction;
-	// atan turns rise-over-run into an angle
+	// The gradient's length is the rise per mm straight uphill; atan turns it into an angle
 	return degrees(std::atan(length(heightGradient(h, idx))));
 }

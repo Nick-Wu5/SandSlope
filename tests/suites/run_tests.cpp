@@ -1,4 +1,4 @@
-// resort_test, Phase 5: runs. The run terrains with their bases and summits, the search outward from every base,
+// resort_test, runs: The run terrains with their bases and summits, the search outward from every base,
 // the raw runs from each summit, and choosing which runs to keep.
 
 #include "suites/suites.hpp"
@@ -64,7 +64,7 @@ static vector<float> heldWaterMm(const vector<float> &h) {
 	return depth;
 }
 
-// One run terrain through Phases 3-4: heights with base camps (1, 2) and summits (^) marked, the lists, and checks
+// One run terrain with its bases and summits: heights with base camps (1, 2) and summits (^) marked, the lists, and checks
 // that the terrain is what its test needs (bases and summits where expected, plus each shape's own feature)
 void showRunTerrain(const string &name) {
 	vector<float> h;
@@ -180,7 +180,7 @@ void showRunTerrain(const string &name) {
 	}
 }
 
-// Step 2: the search outward from every base. Follows every reached cell's next pointers to the base they end at
+// The search outward from every base. Follows every reached cell's next pointers to the base they end at
 // (with traceToBase, the walk the runs use), prints a map of which base each cell reaches, and checks
 // the per-terrain expectations plus the properties every search must have (ends at a base, no loops, no cliff
 // steps, same result twice).
@@ -333,7 +333,7 @@ static pair<float, float> headingAt(const RawRun &r, const Summit &sm, float aMm
 	return { deg, off };
 }
 
-// Step 3: starts on the ring around each summit, and the raw runs: the fall line from each start, then the pointers
+// Starts on the ring around each summit, and the raw runs: the fall line from each start, then the pointers
 void testRawRuns(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -416,7 +416,7 @@ void testRawRuns(const string &name) {
 	}
 }
 
-// Step 4 rules on hand-made raw runs, to pin down cases the terrains don't isolate. Each fake run is 20 cells of
+// Choosing rules on hand-made raw runs, to pin down cases the terrains don't isolate. Each fake run is 20 cells of
 // its own (cell ids are only compared, so they needn't be real cells), 5 mm apart; shareAt() makes two runs meet.
 static RawRun fakeRun(int summitIdx, int slot) {
 	RawRun r{ summitIdx, slot, {}, {}, 0, 1 };
@@ -539,7 +539,7 @@ void testChooseRules() {
 		  "summit 2's run alongside summit 1's is dropped; summit 2's other run (slot 3) is kept instead");
 }
 
-// Step 4 on a terrain: each summit's same-face pairs and chosen slots, then the chosen runs on a map
+// Choosing on a terrain: each summit's same-face pairs and chosen slots, then the chosen runs on a map
 void testChoose(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -621,7 +621,7 @@ void testChoose(const string &name) {
 	check(noSameFace, "no two chosen runs from one summit are on the same face");
 	check(keptOverlap <= kMaxRunOverlap, "no two chosen runs (any summits) overlap more than kMaxRunOverlap");
 	check(chooseResortRuns(raw, (int)result->summits.size()) == chosen, "choosing twice gives the same runs");
-	// Step 5: the result carries these same runs (it's what the Resort view draws and the app logs)
+	// The result carries these same runs (it's what the Resort view draws and the app logs)
 	bool sameAsResult = result->debug.chosenRuns == chosen && result->debug.rawRuns.size() == raw.size();
 	for (size_t k = 0; sameAsResult && k < raw.size(); k++) sameAsResult = result->debug.rawRuns[k].cells == raw[k].cells;
 	check(sameAsResult, "buildResortAnalysis carries the same raw and chosen runs");
@@ -645,7 +645,7 @@ void testChoose(const string &name) {
 }
 
 
-// ---- Step 6: smoothing ------------------------------------------------------------------------
+// ---- Smoothing --------------------------------------------------------------------------------
 
 // Distance (mm) from p to the nearest point of the polyline through the centers of cells: how far smoothing moved
 // a run off its raw path
@@ -725,7 +725,7 @@ void testSmoothRules() {
 	check(pts.size() == 1 && s == vector<float>({ 0 }), "a single point: just that point, arc length 0");
 }
 
-// Step 6 on a terrain: each chosen run smoothed, with its point count, lengths, climb, and how far smoothing moved
+// Smoothing on a terrain: each chosen run smoothed, with its point count, lengths, climb, and how far smoothing moved
 // it. With svgPath, also writes a plot of every chosen run: raw cell path, kept cells, smoothed points.
 void testSmooth(const string &name, const string &svgPath) {
 	vector<float> h;
@@ -828,7 +828,7 @@ void testSmooth(const string &name, const string &svgPath) {
 	printf("  plot: %s (open it in a browser)\n", svgPath.c_str());
 }
 
-// ---- Step 7: grading --------------------------------------------------------------------------
+// ---- Grading ----------------------------------------------------------------------------------
 
 static const char *gradeName(Grade g) { return g == Grade::Green ? "green" : g == Grade::Blue ? "blue" : "black"; }
 
@@ -909,7 +909,7 @@ void testGradeRules() {
 	gradeRuns(runs);
 	check(runs.empty(), "no runs: nothing to grade");
 
-	// sameRun (Step 9's cross-fade): drawn identically = same points and same grade
+	// sameRun (for the cross-fade): drawn identically = same points and same grade
 	Run a = run(0, 0, 0.3f);
 	a.pts = { glm::vec2(0, 0), glm::vec2(2, 0), glm::vec2(4, 0) };
 	Run b = a;
@@ -921,7 +921,7 @@ void testGradeRules() {
 	check(!sameRun(a, b), "sameRun: same points, different grade: not the same (a different color)");
 }
 
-// Step 7 on a terrain: the table of finished runs, with steepness and grade
+// Grading on a terrain: the table of finished runs, with steepness and grade
 void testGrade(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -931,7 +931,7 @@ void testGrade(const string &name) {
 	}
 	const auto result = buildResortAnalysis(h, 0, nullptr);
 	const vector<Run> &runs = result->runs;
-	printf("\n=== grade: %s ===  %zu run(s); Phase 5 took %.1f ms (search, trace, choose, smooth, grade)\n", name.c_str(),
+	printf("\n=== grade: %s ===  %zu run(s); runs took %.1f ms (search, trace, choose, smooth, grade)\n", name.c_str(),
 		   runs.size(), result->debug.runsMs);
 	// The table in rank order, gentlest first, so the grades can be read straight down
 	vector<int> order(runs.size());
@@ -987,6 +987,6 @@ void testGrade(const string &name) {
 		check(runs.size() == 6 && greensGentle && blacksSteep,
 			  "steepgentle: 6 runs; the green ones on the gentle pile, the black ones on the steep pile");
 	}
-	if (name == "cone") check(result->debug.runsMs < 50.0, "cone: all of Phase 5 well under 50 ms");
+	if (name == "cone") check(result->debug.runsMs < 50.0, "cone: all of the run building well under 50 ms");
 	if (name == "flat") check(runs.empty(), "flat: no runs");
 }

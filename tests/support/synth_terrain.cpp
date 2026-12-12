@@ -31,7 +31,7 @@ static const float CRATER_OUTER_MM     = 150.0f;	// Rim crest to outer foot; slo
 static const float PRINT_DEPTH_MM      = 10.0f;
 static const float PRINT_RADIUS_MM     = 10.0f;		// 20 mm across
 
-// Summit terrains (Phase 4). The numbers are chosen against the summit thresholds: 70 mm minimum relief,
+// Summit terrains. The numbers are chosen against the summit thresholds: 70 mm minimum relief,
 // 40 mm candidate radius, 150 mm relief look-around, 180 mm merge radius (120 when they were designed).
 static const float BUMP_HEIGHT_MM      = 50.0f;		// Below the 70 mm relief threshold
 static const float BUMP_RADIUS_MM      = 60.0f;
@@ -45,7 +45,7 @@ static const float SHOULDER_OFFSET_MM  = 140.0f;	// Bump this far from the cone'
 static const float SHOULDER_HEIGHT_MM  = 50.0f;		// Added on top of the cone's flank (36 mm there): top ~86 mm
 static const float SHOULDER_RADIUS_MM  = 50.0f;
 
-// Run terrains (Phase 5). Each must still get bases and summits from Phases 3-4.
+// Run terrains. Each must still get bases and summits.
 // Steep + gentle: both piles must pass the 70 mm summit relief test, which looks 150 mm around. A straight-sided
 // pile drops at most 150 * tan(slope) within that distance, so a pile gentler than ~25 degrees is never a summit.
 // The gentle pile is 27 degrees (relief ~76 mm), the steep one 34 degrees, near sand's angle of repose.

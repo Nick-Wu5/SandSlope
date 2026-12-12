@@ -19,9 +19,9 @@ void check(bool ok, const std::string &what);
 // Same height range the terrain shader displays: deepest dig .. tallest pile
 void printHeights(const std::vector<float> &h, const std::vector<ascii::Marker> &markers = {});
 
-// The terrains the summit tests (Phase 4) run on, in the order "terrain summits" shows them
+// The terrains the summit tests run on, in the order "terrain summits" shows them
 extern const std::vector<std::string> SUMMIT_TERRAINS;
-// The terrains the run tests (Phase 5) use, in the order "terrain runs" shows them
+// The terrains the run tests use, in the order "terrain runs" shows them
 extern const std::vector<std::string> RUN_TERRAINS;
 
 // Cell containing the point (xMM, yMM), measured from the bottom-left corner of the box

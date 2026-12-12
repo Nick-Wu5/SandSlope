@@ -10,7 +10,8 @@
 ![GLM](https://img.shields.io/badge/GLM-header--only-lightgrey)
 ![libfreenect](https://img.shields.io/badge/libfreenect-OpenKinect-blue)
 
-An augmented-reality sandbox that turns whatever you sculpt into a ski resort.
+An augmented-reality sandbox that turns whatever you sculpt into a ski resort. Inspired by the
+[UC Davis Augmented Reality Sandbox](https://web.cs.ucdavis.edu/~okreylos/ResDev/SARndbox/) (see [References](#references)).
 
 A Kinect v1 above the box reads the height of the sand, and a projector paints the result back onto it: an elevation
 color map with contour lines, plus a resort laid out to fit the terrain. Whenever the sand settles into a new
@@ -146,3 +147,15 @@ To check both settings, press **G** outside calibration mode:
 | K       | Log skiers once a second: count, draw calls, frame rate (debug) |
 | C       | Toggle calibration mode                                  |
 | Esc     | Quit                                                     |
+
+## References
+
+- **Augmented Reality Sandbox (SARndbox)**: Oliver Kreylos, UC Davis.
+  <https://web.cs.ucdavis.edu/~okreylos/ResDev/SARndbox/>.
+  This project was inspired by it. The depth stability filter that ignores hands and sensor noise
+  ([terrain.cpp](src/sensor/terrain.cpp)) is modeled on its `FrameFilter`.
+- **Priority-Flood**: R. Barnes, C. Lehman, D. Mulla. "Priority-Flood: An Optimal Depression-Filling and
+  Watershed-Labeling Algorithm for Digital Elevation Models." *Computers & Geosciences* 62 (2014): 117–127.
+  [arXiv:1511.04463](https://arxiv.org/abs/1511.04463).
+  The drainage flood that picks the bases (`flood()` in [bases.cpp](src/analysis/bases.cpp)) adapts its
+  watershed-labeling variant.

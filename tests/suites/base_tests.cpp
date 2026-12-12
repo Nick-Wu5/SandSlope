@@ -1,4 +1,4 @@
-// resort_test, Phase 3: bases. The drainage flood from the camps, choosing bases (hysteresis, matching, stickiness,
+// resort_test, bases: The drainage flood from the camps, choosing bases (hysteresis, matching, stickiness,
 // result swap), and the base camps themselves.
 
 #include "suites/suites.hpp"

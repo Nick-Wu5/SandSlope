@@ -7,8 +7,7 @@
 using namespace std;
 using namespace glm;
 
-// Queue priority for a water level: rounded down to kFloodToleranceMm steps, so levels that differ by
-// less than sensor noise tie, and the FIFO tie-break (not the noise) decides between them
+// Queue priority: water level rounded down to kFloodToleranceMm steps, so noise-sized differences tie (FIFO decides)
 static float queueLevel(float level) {
 	return std::floor(level / kFloodToleranceMm) * kFloodToleranceMm;
 }
@@ -31,19 +30,15 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 		pq.push({ queueLevel(h[s]), nextOrder++, s });
 	}
 
-	// Always grow from the lowest water level reached so far. A neighbor is claimed by the first cell
-	// to reach it, which (because we go lowest first) is the cell with the lowest path to a seed.
+	// Grow from the lowest water level so far; the first cell to reach a neighbor has the lowest path to a seed
 	int nb[8];
 	while (!pq.empty()) {
 		const PQCell c = pq.top();
 		pq.pop();
 		const int count = neighbors8(c.idx, nb);
 
-		// Final label, decided now that every neighbor lower than this cell by a queue step is done.
-		// On a slope: drain like water, to the steepest-dropping finished neighbor (drop per mm, so a
-		// diagonal neighbor has to drop further to win). Needing a drop of a full tolerance keeps noise
-		// out of the choice. On flat ground (no such neighbor): keep the label of whichever cell reached
-		// this one first, so water spreads evenly across the flat instead of following the noise.
+		// Final label. On a slope: the steepest-dropping finished neighbor (drop per mm, at least the tolerance so
+		// noise can't decide). On a flat: keep the first-reached label, so water spreads evenly
 		const ivec2 here = TerrainGrid::cellOf(c.idx);
 		float steepest = 0.0f;
 		for (int k = 0; k < count; k++) {
@@ -63,9 +58,7 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 			const int m = nb[k];
 			if (closed[m]) continue;
 			closed[m] = true;
-			// A neighbor below the current water level is in a pit: it fills up to that level
-			// (and spills out the way the water came in), so it is queued at the water level, not its floor.
-			// level stays exact; only the queue's ordering uses the rounded value.
+			// A neighbor below the water level is in a pit: it fills to that level and is queued there
 			level[m] = std::max(h[m], level[c.idx]);
 			label[m] = label[c.idx];	// Provisional: the first cell to reach it; may change when it's popped
 			pq.push({ queueLevel(level[m]), nextOrder++, m });
@@ -75,8 +68,7 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 }
 
 bool keepCamp(float bestScore, float score, bool wasPresent) {
-	// Two thresholds instead of one: a camp that is already a base stays until its share drops below the lower OFF
-	// ratio, but a new one must reach the higher ON ratio. In between, it keeps whatever it was.
+	// An existing base stays until below the OFF ratio; a new one must reach the ON ratio
 	const float ratio = score / bestScore;
 	return wasPresent ? ratio >= kBaseOffRatio : ratio >= kBaseOnRatio;
 }
@@ -108,8 +100,7 @@ vector<int> campCells(int centerIdx) {
 
 vector<CampStats> campStatsMap(const vector<float> &h) {
 	const vector<Offset> disk = campDisk();
-	// How far the disk reaches from its center, in cells: a camp fits if its center is at least this far from
-	// every wall. Same for every center, so it is worked out once.
+	// Disk reach in cells: a camp fits if its center is at least this far from every wall
 	int reachI = 0, reachJ = 0;
 	for (const Offset &o : disk) {
 		reachI = std::max(reachI, std::abs(o.di));
@@ -150,8 +141,7 @@ int lowestCamp(const vector<CampStats> &stats, const vector<int> &awayFrom) {
 	int best = -1;
 	for (int idx = 0; idx < (int)stats.size(); idx++) {
 		if (!campFlat(stats[idx])) continue;
-		// Strict <: on equal means the lower index (found first) stays, so the pick never depends on anything
-		// but the heights
+		// Strict <: on equal means the lower index (found first) stays
 		if (best >= 0 && stats[idx].meanMm >= stats[best].meanMm) continue;
 		if (!farFromAll(idx, awayFrom)) continue;
 		best = idx;
@@ -178,8 +168,8 @@ vector<int> campDrainage(const vector<float> &h, const vector<int> &camps) {
 
 vector<float> campScores(const vector<float> &h, const vector<int> &camps, const vector<CampStats> &stats,
 						 const vector<int> &drainsTo) {
-	// Sum of (height above the camp) over the cells that drain to it, times cell area: mm^3, / 1000 = cm^3.
-	// Each cell is clamped at 0 on its own, so sand lying below a camp (a dip on the way) doesn't cancel out a pile.
+	// Sum of height above the camp times cell area (mm^3 / 1000 = cm^3). Each cell clamps at 0, so dips can't
+	// cancel out a pile
 	const double cellAreaMM2 = double(CELL_W_MM) * CELL_H_MM;
 	vector<double> sum(camps.size(), 0.0);
 	for (size_t idx = 0; idx < h.size(); idx++) {

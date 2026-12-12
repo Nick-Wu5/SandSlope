@@ -10,15 +10,14 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 	auto result = make_shared<ResortAnalysis>();
 	result->version = version;
 
-	// ---- Phase 4: summits ----
-	// First, because a resort needs a summit: on sand with no summit there is nothing to ski down, so no bases either
+	// ---- Summits ----
+	// First: with no summit there is nothing to ski down, so no bases either
 	const auto summitsStart = chrono::steady_clock::now();
 	result->summits = findSummits(h, GRID_W, GRID_H, CELL_W_MM, CELL_H_MM, &result->debug.summits);
 	result->debug.summitsMs = chrono::duration<double, milli>(chrono::steady_clock::now() - summitsStart).count();
 
-	// ---- Phase 3: bases ----
-	// Two camps on the lowest flat ground, each staying where it was last rebuild unless a spot clearly lower turns
-	// up (stickiness). Then each camp is a base if enough sand drains to it, compared with the best camp.
+	// ---- Bases ----
+	// Up to two sticky camps on the lowest flat ground; each is a base if enough sand drains to it
 	if (!result->summits.empty()) {
 		const vector<CampStats> stats = campStatsMap(h);
 		const vector<int> prevCamps = prev ? prev->debug.camps : vector<int>{};
@@ -38,16 +37,14 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 		const vector<Base> *prevBases = prev ? &prev->bases : nullptr;
 		for (size_t k = 0; k < camps.size(); k++) {
 			result->debug.campStats.push_back(stats[camps[k]]);
-			// The best camp always passes (ratio 1); a camp with no drainage at all (best = 0, only on dead-flat sand
-			// with a summit somewhere) still gets its base, so the resort has somewhere to end
+			// best = 0 only on dead-flat sand: keep the base anyway so the runs have somewhere to end
 			if (best <= 0.0f || keepCamp(best, score[k], hadBaseNear(prevBases, camps[k])))
 				result->bases.push_back({ camps[k], score[k], campCells(camps[k]) });
 		}
 	}
 
-	// ---- Phase 5: runs (summits down to bases) ----
-	// Needs both: with no bases the search reaches nothing and with no summits there are no starts, so either way
-	// there are simply no runs (no special case needed).
+	// ---- Runs (summits down to bases) ----
+	// No special case: without bases or summits there are simply no runs
 	const auto runsStart = chrono::steady_clock::now();
 	result->debug.runSearch = searchFromBases(h, result->bases);
 	result->debug.rawRuns = traceRawRuns(h, result->debug.runSearch, result->summits, result->bases);

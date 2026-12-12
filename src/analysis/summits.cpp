@@ -6,8 +6,7 @@
 using namespace std;
 
 vector<Offset> diskOffsets(float radiusMm, float cellW, float cellH, bool includeCenter) {
-	// Scan the bounding square of the circle, in cells, and keep the offsets inside the circle.
-	// The square's half-width is rounded up, so no cell the circle reaches is missed.
+	// Scan the circle's bounding square (half-width rounded up) and keep offsets inside the circle
 	vector<Offset> out;
 	const int maxDi = (int)std::ceil(radiusMm / cellW);
 	const int maxDj = (int)std::ceil(radiusMm / cellH);
@@ -20,9 +19,7 @@ vector<Offset> diskOffsets(float radiusMm, float cellW, float cellH, bool includ
 		}
 	}
 
-	// Nearest first. On a slope the cell that beats a candidate is almost always adjacent, so the candidate
-	// test (which stops at the first neighbor that beats the cell) usually ends after a comparison or two.
-	// The tie-break (dj, then di) only fixes the order of equally distant offsets, so it is the same every run.
+	// Nearest first: on a slope the cell that beats a candidate is usually adjacent, so isCandidate stops early
 	std::sort(out.begin(), out.end(), [](const Offset &a, const Offset &b) {
 		if (a.distMm != b.distMm) return a.distMm < b.distMm;
 		if (a.dj != b.dj) return a.dj < b.dj;
@@ -32,8 +29,7 @@ vector<Offset> diskOffsets(float radiusMm, float cellW, float cellH, bool includ
 }
 
 bool beats(int n, int c, const vector<float> &h) {
-	// Exact float equality is deliberate: only truly identical heights need the tie-break. Near-equal
-	// heights (noise) are already ordered by their values.
+	// Exact float equality is deliberate: only truly identical heights need the tie-break
 	return h[n] > h[c] || (h[n] == h[c] && n < c);
 }
 
@@ -46,8 +42,7 @@ bool isCandidate(int i, int j, const vector<float> &h, const vector<Offset> &dis
 		const int ni = i + o.di, nj = j + o.dj;
 		if (ni < 0 || ni >= gridW || nj < 0 || nj >= gridH) continue;	// Off the grid: no sand there to compare
 		made++;
-		// One neighbor that beats it is enough to disqualify it, and nothing later in the list can undo
-		// that, so stop here. Only cells that survive the whole list are candidates.
+		// One neighbor that beats it disqualifies it, so stop here
 		if (beats(nj * gridW + ni, c, h)) { candidate = false; break; }
 	}
 	if (comparisons) *comparisons += made;
@@ -56,8 +51,7 @@ bool isCandidate(int i, int j, const vector<float> &h, const vector<Offset> &dis
 
 vector<int> findCandidates(const vector<float> &h, int gridW, int gridH, const vector<Offset> &disk,
 						   long long *comparisons) {
-	// Every cell, brute force: at 160 x 128 cells and 220 offsets that's at most ~4.5 M comparisons, and the
-	// early return cuts it to a handful per cell. No cleverness needed at this size.
+	// Brute force over every cell: at most ~4.5 M comparisons, and the early return cuts it to a handful per cell
 	vector<int> out;
 	for (int j = 0; j < gridH; j++)
 		for (int i = 0; i < gridW; i++)
@@ -66,10 +60,8 @@ vector<int> findCandidates(const vector<float> &h, int gridW, int gridH, const v
 }
 
 float reliefAt(int i, int j, const vector<float> &h, const vector<Offset> &disk, int gridW, int gridH) {
-	// Measured from the LOWEST nearby cell, not from a fixed base sand level: the box floor isn't level and
-	// people dig, so "height above 127 mm" would rank piles by where they stand, not by how far they rise
-	// above their own surroundings. No early return here: the minimum needs every cell in the disk
-	// (only ~a few candidates per rebuild get this far, so ~3,000 reads each is nothing).
+	// From the LOWEST nearby cell, not a fixed base level: the floor isn't level and people dig, so piles are
+	// judged by how far they rise above their own surroundings
 	const float here = h[j * gridW + i];
 	float lowest = here;
 	for (const Offset &o : disk) {
@@ -97,10 +89,8 @@ void mergeNearby(const vector<SummitCandidate> &qualifying, int gridW, float cel
 	kept.clear();
 	merged.clear();
 
-	// Highest first. Then whenever two candidates are close, the higher one is looked at first and kept
-	// (nothing higher than the highest can be in the way), so by the time the lower one comes up, it finds
-	// the higher one already kept and is dropped. The index tie-break makes this a total order: equal heights
-	// always come out in the same order, so the same input always gives the same summits in the same order.
+	// Highest first, so of two close candidates the higher is kept first and the lower is dropped.
+	// The index tie-break makes it a total order, so the same input always gives the same summits
 	vector<SummitCandidate> order = qualifying;
 	std::sort(order.begin(), order.end(), [](const SummitCandidate &a, const SummitCandidate &b) {
 		return a.heightMm != b.heightMm ? a.heightMm > b.heightMm : a.idx < b.idx;
@@ -112,9 +102,7 @@ void mergeNearby(const vector<SummitCandidate> &qualifying, int gridW, float cel
 		return std::sqrt(dx * dx + dy * dy);
 	};
 
-	// Compared against kept summits only, never against ones already dropped: a dropped candidate has been
-	// absorbed by a higher summit and doesn't block anything itself. A handful of qualifying candidates per
-	// rebuild, so checking every kept summit is nothing.
+	// Compare against kept summits only: a dropped candidate was absorbed and doesn't block anything
 	for (const SummitCandidate &c : order) {
 		bool nearKept = false;
 		for (const SummitCandidate &k : kept)

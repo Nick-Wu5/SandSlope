@@ -1,5 +1,5 @@
 // resort_test: the synthetic terrains themselves, and orientation checks for the text printers (ascii_view).
-// The Phase 5 run terrains are shown with their bases and summits by showRunTerrain, in run_tests.cpp.
+// The run terrains are shown with their bases and summits by showRunTerrain, in run_tests.cpp.
 
 #include "suites/suites.hpp"
 #include <algorithm>

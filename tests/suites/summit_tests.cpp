@@ -1,4 +1,4 @@
-// resort_test, Phase 4: summits. The circular neighborhoods, the candidate search (checked against a slow
+// resort_test, summits: The circular neighborhoods, the candidate search (checked against a slow
 // reference), relief, and the merge.
 
 #include "suites/suites.hpp"
@@ -103,7 +103,7 @@ static vector<int> candidatesReference(const vector<float> &h, const vector<Offs
 	return out;
 }
 
-// An exactly flat top: what the tie-break is for. Real sand never ties exactly (see Step 0), so this cuts the
+// An exactly flat top: what the tie-break is for. Real sand never ties exactly, so this cuts the
 // noisy plateau flat at 139 mm by hand: every cell above that becomes the very same float. Then compares the
 // real rule against the two rules without a tie-break, counting candidates on the flat top.
 static void testExactTies(vector<float> h, const vector<Offset> &disk40) {
@@ -185,8 +185,8 @@ static void checkSummitTable(const string &name, const vector<int> &summitIdx, c
 	}
 }
 
-// The summit search on one terrain, step by step (Step 3: candidates; Step 4: relief; Step 5: merge), then
-// through findSummits and the full result (Step 6)
+// The summit search on one terrain, step by step (candidates, relief, merge), then
+// through findSummits and the full result
 void testSummits(const string &name) {
 	vector<float> h;
 	if (!synth::byName(name, h)) {
@@ -201,7 +201,7 @@ void testSummits(const string &name) {
 	const vector<int> cand = findCandidates(h, GRID_W, GRID_H, disk40, &comparisons);
 	const double ms = chrono::duration<double, milli>(chrono::steady_clock::now() - start).count();
 
-	// Two kinds of candidate: noise bumps on the floor (relief ~1 mm; Step 4 drops them), and peaks of the
+	// Two kinds of candidate: noise bumps on the floor (relief ~1 mm; the relief test drops them), and peaks of the
 	// shapes. 5 mm is far above the noise and far below any shape. Anything in between would be a bug.
 	const float SHAPE_MM = 5.0f, FLOOR_MM = 1.0f;
 	vector<int> onShape;
@@ -254,7 +254,7 @@ void testSummits(const string &name) {
 	check(cand == findCandidates(h, GRID_W, GRID_H, disk40), "running it twice gives identical candidates");
 	check(double(comparisons) / cells < 20.0, "a handful of comparisons per cell, not ~220 (early return works)");
 
-	// ---- Step 4: relief ----
+	// ---- Relief ----
 	const vector<Offset> disk150 = diskOffsets(kSummitReliefRadiusMm, CELL_W_MM, CELL_H_MM, true);
 	vector<SummitCandidate> qualifying, rejected;
 	splitByRelief(cand, h, disk150, GRID_W, GRID_H, qualifying, rejected);
@@ -315,17 +315,17 @@ void testSummits(const string &name) {
 			  "cone: relief ~90 mm, not 120 (the 200 mm cone is wider than the 150 mm look-around)");
 	if (name == "bump") check(bumpRelief > 45.0f && bumpRelief < 52.0f, "bump: relief ~50 mm, rejected");
 	// Summits expected after the relief test, per terrain. Ridge: recorded only. Shoulder: 2 is the known
-	// limitation (the flank bump passes relief); Step 5's merge then removes it.
+	// limitation (the flank bump passes relief); the merge then removes it.
 	const vector<pair<string, int>> keptExpected = { { "flat", 0 }, { "cone", 1 }, { "bump", 0 }, { "piles20", 2 },
 		{ "piles10", 2 }, { "plateau", 1 }, { "edgepile", 1 }, { "shoulder", 2 } };
 	for (const auto &[terrain, expected] : keptExpected)
 		if (name == terrain)
 			check(keptOnShape == expected, to_string(expected) + " candidate(s) kept" +
-										   (name == "shoulder" ? " (known limitation: the flank bump passes; Step 5's merge removes it)" : "") +
-										   (name == "piles10" ? " (both pass; Step 5's merge removes the shorter)" : ""));
+										   (name == "shoulder" ? " (known limitation: the flank bump passes; the merge removes it)" : "") +
+										   (name == "piles10" ? " (both pass; the merge removes the shorter)" : ""));
 	if (name == "ridge") printf("ridge: %d of %zu crest candidates kept (recorded, not checked)\n", keptOnShape, onShape.size());
 
-	// ---- Step 5: merge ----
+	// ---- Merge ----
 	vector<SummitCandidate> summits, merged;
 	mergeNearby(qualifying, GRID_W, CELL_W_MM, CELL_H_MM, summits, merged);
 	auto mmBetween = [](int a, int b) {
@@ -374,7 +374,7 @@ void testSummits(const string &name) {
 	mergeNearby(q2, GRID_W, CELL_W_MM, CELL_H_MM, s2, m2);
 	check(sameCandidates(s2, summits), "running the whole search twice gives identical summits, in the same order");
 
-	// ---- Step 6: findSummits, and summits in the full result ----
+	// ---- findSummits, and summits in the full result ----
 	SummitDebug dbg;
 	auto t0 = chrono::steady_clock::now();
 	const vector<Summit> found = findSummits(h, GRID_W, GRID_H, CELL_W_MM, CELL_H_MM, &dbg);
@@ -384,7 +384,7 @@ void testSummits(const string &name) {
 	const double buildMs = chrono::duration<double, milli>(chrono::steady_clock::now() - t0).count();
 
 	printf("\n--- through findSummits and buildResortAnalysis ---\n");
-	printf("time: findSummits (Phase 4 alone) %.2f ms; buildResortAnalysis (Phases 3 to 5) %.2f ms\n", findMs, buildMs);
+	printf("time: findSummits alone %.2f ms; whole buildResortAnalysis %.2f ms\n", findMs, buildMs);
 	for (size_t k = 0; k < result->summits.size(); k++) {
 		const Summit &s = result->summits[k];
 		const glm::ivec2 p = TerrainGrid::cellOf(s.idx);
@@ -394,14 +394,14 @@ void testSummits(const string &name) {
 	printf("  result debug: %zu rejected for low relief, %zu merged\n", result->debug.summits.lowRelief.size(),
 		   result->debug.summits.merged.size());
 
-	// findSummits must be exactly Steps 3-5 chained: same summits (as Summit) and same leftovers
+	// findSummits must be exactly the three stages chained: same summits (as Summit) and same leftovers
 	auto sameSummits = [](const vector<Summit> &a, const vector<SummitCandidate> &b) {
 		if (a.size() != b.size()) return false;
 		for (size_t k = 0; k < a.size(); k++)
 			if (a[k].idx != b[k].idx || a[k].heightMm != b[k].heightMm || a[k].reliefMm != b[k].reliefMm) return false;
 		return true;
 	};
-	check(sameSummits(found, summits), "findSummits gives the same summits, in the same order, as Steps 3-5 one by one");
+	check(sameSummits(found, summits), "findSummits gives the same summits, in the same order, as the three stages one by one");
 	check(sameCandidates(dbg.lowRelief, rejected) && sameCandidates(dbg.merged, merged),
 		  "findSummits' debug lists are the step-by-step low-relief and merged candidates");
 	bool positions = true;
@@ -422,7 +422,7 @@ void testSummits(const string &name) {
 	check(sameSummits(again->summits, summits), "building the result twice gives identical summits");
 	// ~3-5 ms in the (unoptimized) Debug build. The bound has headroom so a busy machine doesn't fail it at random;
 	// it is there to catch an accidental slowdown of 10x, not to measure speed.
-	if (name == "cone") check(findMs < 10.0, "cone: Phase 4 takes a few ms at most (here " + to_string(findMs) + " ms)");
+	if (name == "cone") check(findMs < 10.0, "cone: the summit search takes a few ms at most (here " + to_string(findMs) + " ms)");
 
 	if (name == "plateau") testExactTies(h, disk40);
 }

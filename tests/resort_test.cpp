@@ -1,4 +1,4 @@
-// Standalone tests for the resort analysis (Phase 3+), on synthetic terrain: no Kinect, GL or window.
+// Standalone tests for the resort analysis, on synthetic terrain: no Kinect, GL or window.
 //
 //   ./build/resort_test all                                             every test below, one line per command
 //   ./build/resort_test terrain <flat|cone|ridge|crater|all> [+print]   show synthetic terrains
@@ -9,15 +9,15 @@
 //   ./build/resort_test merge                                           summit merge rules on hand-made candidates
 //   ./build/resort_test terrain <steepgentle|cliffcone|pitcone|runs>    run test terrains with bases and summits
 //                                                                       (runs = all seven run terrains)
-//   ./build/resort_test search <run terrain|all>                        Phase 5 search outward from every base
+//   ./build/resort_test search <run terrain|all>                        run search outward from every base
 //   ./build/resort_test rawruns <run terrain|all>                       starts around each summit and the raw runs
 //   ./build/resort_test choose <run terrain|rules|all>                  same faces and the runs kept (rules: hand-made)
-//   ./build/resort_test sample [run terrain]                           Phase 6: sampling a run (straight line, then the
+//   ./build/resort_test sample [run terrain]                           sampling a run (straight line, then the
 //                                                                       terrain's real runs; cone if none given)
-//   ./build/resort_test motion                                          Phase 6: skier motion and carving
-//   ./build/resort_test spawn                                           Phase 6: spawning, seeding, fades and removal
-//   ./build/resort_test rebuild                                         Phase 6: skiers carried over or faded out on a rebuild
-//   ./build/resort_test sprites                                         Phase 6: the skier images as texture layers
+//   ./build/resort_test motion                                          skier motion and carving
+//   ./build/resort_test spawn                                           spawning, seeding, fades and removal
+//   ./build/resort_test rebuild                                         skiers carried over or faded out on a rebuild
+//   ./build/resort_test sprites                                         the skier images as texture layers
 //   ./build/resort_test labels                                          orientation check for the label printer
 //   ./build/resort_test paths                                           orientation check for the path printer
 //   ./build/resort_test drainage <flat|cone|ridge|valley|all>           which camp each cell drains to, camp scores
@@ -35,8 +35,8 @@
 // Each check prints PASS or FAIL; the exit code is the number of failures.
 //
 // This file only picks the command. The rest of tests/:
-//   suites/    one file per area, declared in suites.hpp: terrain_tests, grid_tests, base_tests (Phase 3),
-//              summit_tests (Phase 4), run_tests (Phase 5), skier_tests (Phase 6)
+//   suites/    one file per area, declared in suites.hpp: terrain_tests, grid_tests, base_tests,
+//              summit_tests, run_tests, skier_tests
 //   support/   what the suites share: test_support (check, printHeights, terrain lists), synth_terrain (the
 //              synthetic terrains), ascii_view (the text printers)
 
@@ -75,7 +75,7 @@ static bool runCommand(const vector<string> &args) {
 			for (const string &name : RUN_TERRAINS) showRunTerrain(name);
 		else if (which == "steepgentle" || which == "cliffcone" || which == "pitcone" ||
 				 (which.size() > 4 && which.substr(which.size() - 4) == ".txt"))
-			showRunTerrain(which);	// The Phase 5 terrains and saved grids show with their bases and summits
+			showRunTerrain(which);	// The run terrains and saved grids show with their bases and summits
 		else
 			showTerrain(which, withPrint);
 	} else if (cmd == "drainage" && argc > 2) {
@@ -227,11 +227,11 @@ int main(int argc, char **argv) {
 				"       resort_test smooth <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>   (one terrain: also writes build/smooth_<name>.svg)\n"
 				"       resort_test grade <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>\n"
 				"       resort_test <command> tests/grids/<saved grid>.txt   (a grid saved with Shift+G, in place of a name)\n"
-				"       resort_test sample [<run terrain>]   (Phase 6: sampling a run; cone if none given)\n"
-				"       resort_test motion                   (Phase 6: skier motion and carving)\n"
-				"       resort_test spawn                    (Phase 6: spawning, seeding, fades and removal)\n"
-				"       resort_test rebuild                  (Phase 6: skiers carried over or faded out on a rebuild)\n"
-				"       resort_test sprites                  (Phase 6: the skier images as texture layers)\n"
+				"       resort_test sample [<run terrain>]   (sampling a run; cone if none given)\n"
+				"       resort_test motion                   (skier motion and carving)\n"
+				"       resort_test spawn                    (spawning, seeding, fades and removal)\n"
+				"       resort_test rebuild                  (skiers carried over or faded out on a rebuild)\n"
+				"       resort_test sprites                  (the skier images as texture layers)\n"
 				"       resort_test bases | disk | merge | slope | labels | paths | pq | grid | gridfile\n";
 		return 1;
 	}

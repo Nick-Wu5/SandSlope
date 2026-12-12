@@ -1,6 +1,6 @@
 # resort_test: testing and tuning the resort analysis
 
-`resort_test` runs the resort analysis (Phase 3 bases, Phase 4 summits, Phase 5 runs) and the skiers (Phase 6) without the Kinect, the
+`resort_test` runs the resort analysis (bases, summits, runs) and the skiers without the Kinect, the
 projector or a window. It runs on two kinds of terrain:
 
 - **Synthetic terrains**: shapes built in code (a cone, two piles, a ridge, ...), each designed to test one thing.
@@ -51,25 +51,25 @@ the command applies to.
 |---|---|
 | `all` | Every command below, one `ok` / `FAIL` line each (see [the full suite](#the-full-suite)). |
 | `terrain <name>` | The terrain as a height map. For run terrains and saved grids, also its bases and summits. `terrain runs` shows every run terrain. |
-| `drainage <name>` | Phase 3: which camp each cell's sand drains to (the flood from the camps), and each camp's score. |
-| `bases` | Phase 3: choosing one or two bases from the camps, the hysteresis that stops a base flickering, the stickiness that keeps a camp in place, and the near-miss base (a camp that isn't a base; N in the Resort view). |
-| `camps <name>` | Phase 3: the base camps, the lowest flat 80 mm disk and the lowest one 250 mm from it. |
-| `summits <name>` | Phase 4: every summit candidate with its height, relief and why it was kept or rejected. |
-| `merge` | Phase 4: the rules for merging nearby summits, on hand-made cases. |
-| `disk` | Phase 4: the circular neighborhoods the summit search uses. |
-| `search <name>` | Phase 5: which base every cell's run would reach, and which cells reach none. |
-| `rawruns <name>` | Phase 5: every start around each summit and its raw run (length, base, climb, heading). |
-| `choose <name>` | Phase 5: which runs are kept and why (same face, overlap, cap), with a map of the kept runs. |
-| `choose rules` | Phase 5: the choosing rules on hand-made runs. |
-| `smooth <name>` | Phase 5: each chosen run smoothed (points, lengths, climb, how far it moved, fallback), and a plot of raw against smoothed runs in `build/smooth_<name>.svg`. |
-| `grade <name>` | Phase 5: the finished runs, gentlest first, with their steepest 5 cm stretch, grade, and how long Phase 5 took. |
-| `grade rules` | Phase 5: steepness and the thirds-by-rank grading on hand-made runs. |
-| `smooth rules` | Phase 5: the smoothing pieces (bilinear height, downsampling, Chaikin, even resampling) on hand-made lines. |
-| `sample [<name>]` | Phase 6: sampling a run at a distance along it (point, direction, sideways direction), on a straight line and on the terrain's real runs (`cone` if none given). |
-| `motion` | Phase 6: skiers moving by frame time (the same distance at any frame rate), and the carve: how far each skier swings off its run, and a trace of one carve. |
-| `spawn` | Phase 6: seeding new runs, spawn timing, the fade in and arrival fade, 60 s on the cone (the count settles, nobody passes the base), and the per-run and total caps. |
-| `rebuild` | Phase 6: what a rebuild does to skiers: the run-matching rules, identical sand (every skier carried over, nothing moves), a changed pile (skiers on a vanished run fade with it; new runs are seeded), and two rebuilds in a row. |
-| `sprites` | Phase 6: the skier images prepared for the GPU: same-size layers with a transparent border, 4x nearest upscale, premultiplied alpha, and the right way up (with one layer printed as text). |
+| `drainage <name>` | Which camp each cell's sand drains to (the flood from the camps), and each camp's score. |
+| `bases` | Choosing one or two bases from the camps, the hysteresis that stops a base flickering, the stickiness that keeps a camp in place, and the near-miss base (a camp that isn't a base; N in the Resort view). |
+| `camps <name>` | The base camps, the lowest flat 80 mm disk and the lowest one 250 mm from it. |
+| `summits <name>` | Every summit candidate with its height, relief and why it was kept or rejected. |
+| `merge` | The rules for merging nearby summits, on hand-made cases. |
+| `disk` | The circular neighborhoods the summit search uses. |
+| `search <name>` | Which base every cell's run would reach, and which cells reach none. |
+| `rawruns <name>` | Every start around each summit and its raw run (length, base, climb, heading). |
+| `choose <name>` | Which runs are kept and why (same face, overlap, cap), with a map of the kept runs. |
+| `choose rules` | The choosing rules on hand-made runs. |
+| `smooth <name>` | Each chosen run smoothed (points, lengths, climb, how far it moved, fallback), and a plot of raw against smoothed runs in `build/smooth_<name>.svg`. |
+| `grade <name>` | The finished runs, gentlest first, with their steepest 5 cm stretch, grade, and how long the runs took. |
+| `grade rules` | Steepness and the thirds-by-rank grading on hand-made runs. |
+| `smooth rules` | The smoothing pieces (bilinear height, downsampling, Chaikin, even resampling) on hand-made lines. |
+| `sample [<name>]` | Sampling a run at a distance along it (point, direction, sideways direction), on a straight line and on the terrain's real runs (`cone` if none given). |
+| `motion` | Skiers moving by frame time (the same distance at any frame rate), and the carve: how far each skier swings off its run, and a trace of one carve. |
+| `spawn` | Seeding new runs, spawn timing, the fade in and arrival fade, 60 s on the cone (the count settles, nobody passes the base), and the per-run and total caps. |
+| `rebuild` | What a rebuild does to skiers: the run-matching rules, identical sand (every skier carried over, nothing moves), a changed pile (skiers on a vanished run fade with it; new runs are seeded), and two rebuilds in a row. |
+| `sprites` | The skier images prepared for the GPU: same-size layers with a transparent border, 4x nearest upscale, premultiplied alpha, and the right way up (with one layer printed as text). |
 | `gridfile` | Saving and reading back a grid file. |
 | `change [<before> <after>]` | When the analysis rebuilds: noise, fingerprints and a dig. With two saved grids, how far the sand moved between them and whether that rebuilds. |
 | `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors, the slope measure. |
@@ -133,7 +133,7 @@ the sand too, so you can remember later which hill was which.
 
 ### 2. Replay it and find the cause
 
-Start with `terrain` for the overview, then the command for the phase that looks wrong:
+Start with `terrain` for the overview, then the command for the part that looks wrong:
 
 ```sh
 G=tests/grids/grid_20261210-222648_v4077.txt

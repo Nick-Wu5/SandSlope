@@ -6,19 +6,15 @@
 #include "sensor/calibration.hpp"
 #include "sensor/terrain.hpp"
 
-// Terrain grid, laid out over the projected image in screen uv (0..1 across the projector frame).
-// Cell (0,0) is bottom-left, like screen uv. Because the grid lives in screen space, anything drawn
-// at a cell's screen uv lands on the patch of sand that cell describes.
+// Terrain grid over the projected image in screen uv, cell (0,0) bottom-left. Because it lives in screen space,
+// anything drawn at a cell's screen uv lands on the sand that cell describes
 constexpr int GRID_W = 160;
 constexpr int GRID_H = 128;
 constexpr float CELL_W_MM = PROJ_WIDTH_MM / GRID_W;		// ~4.725 mm
 constexpr float CELL_H_MM = PROJ_HEIGHT_MM / GRID_H;	// ~4.711 mm (cells are square to within 0.3%)
 
-// The terrain, resampled into sand space and frozen for analysis: sand heights (mm above the floor)
-// sampled at each grid cell from the terrain's stable map, through the projector/Kinect homography,
-// then lightly blurred. Terrain is per Kinect pixel and updates every frame; this grid is coarser,
-// lives in screen uv, and only changes on rebuild. It is the single input the resort analysis
-// (bases, runs, lifts, skiers) reads.
+// The terrain frozen for analysis: stable heights (mm) sampled at each cell through the homography, then lightly
+// blurred. Coarser than Terrain and only changes on rebuild. The single input of the resort analysis
 class TerrainGrid {
 public:
 	// Screen uv of the center of cell (i, j)
@@ -31,9 +27,9 @@ public:
 	// Center of cell c in mm on the sand, from the bottom-left corner of the box (for real distances)
 	static glm::vec2 cellCenterMM(glm::ivec2 c) { return (glm::vec2(c) + 0.5f) * glm::vec2(CELL_W_MM, CELL_H_MM); }
 
-	// Resample the grid from the terrain's stable heights. screenToKinect = Calibration::homography().
+	// Resample the grid from the terrain's stable heights. screenToKinect = Calibration::homography()
 	void rebuild(const Terrain &terrain, const glm::mat3 &screenToKinect);
-	// Force the next rebuild check to pass (e.g. after the calibration changed, which doesn't bump the terrain version)
+	// Force the next rebuild (e.g. after calibration changes, which don't bump the terrain version)
 	void invalidate() { builtFrom = -1; }
 
 	int builtVersion() const { return builtFrom; }	// Terrain version the grid was built from (-1 = out of date)

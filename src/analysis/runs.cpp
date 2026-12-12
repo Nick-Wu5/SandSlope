@@ -47,8 +47,7 @@ RunSearch searchFromBases(const vector<float> &h, const vector<Base> &bases) {
 		const PQCell top = pq.top();
 		pq.pop();
 		const int c = top.idx;
-		// A cell can be in the queue several times (pushed again each time its cost improved). Only its first
-		// pop counts: that one has its lowest cost, and every later copy is stale.
+		// A cell is pushed again each time its cost improves; only its first pop (lowest cost) counts
 		if (done[c]) continue;
 		done[c] = true;
 
@@ -82,7 +81,7 @@ int countUnreached(const RunSearch &search) {
 bool traceToBase(const RunSearch &search, int from, vector<int> &cells) {
 	cells.clear();
 	if (search.next[from] == kNextUnreached) return false;
-	// The search already found the whole path: each cell names its next step, so a run is just a walk down the tree
+	// Each cell already names its next step, so a run is just a walk down the tree
 	const int maxSteps = GRID_W * GRID_H;
 	for (int at = from; ; at = search.next[at]) {
 		cells.push_back(at);
@@ -142,7 +141,7 @@ vector<RawRun> traceRawRuns(const vector<float> &h, const RunSearch &search, con
 			if (start < 0 || search.next[start] == kNextUnreached) continue;	// Off the grid, or no path: no run
 			RawRun r{ si, slot, {}, {}, -1, 0 };
 			// Down its own face first, then the pointers the rest of the way. The fall line only visits reached
-			// cells, so the pointers always continue from where it stops.
+			// cells, so the pointers always continue from where it stops
 			r.cells = fallLine(h, search, start);
 			r.leadInCells = (int)r.cells.size();
 			if (!traceToBase(search, r.cells.back(), rest)) continue;
@@ -161,8 +160,7 @@ vector<RawRun> traceRawRuns(const vector<float> &h, const RunSearch &search, con
 }
 
 float joinDistanceMm(const RawRun &a, const RawRun &b) {
-	// Runs are ~50-130 cells, so comparing every pair of cells is a few thousand comparisons: simpler than a lookup
-	// table, and cheap at up to 15 pairs per summit
+	// Every pair of cells: runs are ~50-130 cells, so a few thousand comparisons, cheaper than a lookup table
 	float best = INFINITY;
 	for (size_t i = 0; i < a.cells.size(); i++)
 		for (size_t j = 0; j < b.cells.size(); j++)
@@ -210,8 +208,7 @@ float smallestSlotGapDeg(vector<int> slots) {
 }
 
 vector<int> pickSummitFaces(const vector<RawRun> &raw, const vector<int> &candidates, int maxRuns) {
-	// Try every subset (at most 2^6 = 64 for 6 slots; only those of size 1..maxRuns count) and keep the best.
-	// Candidates are in slot order (traceRawRuns lists runs by slot), so a subset's indices come out in slot order too.
+	// Try every subset (at most 2^6 = 64) and keep the best. Candidates are in slot order, so subsets are too
 	const int n = (int)candidates.size();
 	// Which pairs can't be kept together, worked out once: every subset below reuses them
 	vector<vector<bool>> clash(n, vector<bool>(n, false));
@@ -233,8 +230,7 @@ vector<int> pickSummitFaces(const vector<RawRun> &raw, const vector<int> &candid
 				if (clash[members[a]][members[b]]) valid = false;
 		if (!valid) continue;
 
-		// Better = more faces covered (a set that got here already has one run per face); then wider spread;
-		// then lower slot numbers (vector < compares them in order)
+		// Better = more runs, then wider spread, then lower slot numbers (vector < compares in order)
 		const float gap = smallestSlotGapDeg(slots);
 		const bool better = set.size() != best.size() ? set.size() > best.size()
 						  : gap != bestGap            ? gap > bestGap
@@ -247,8 +243,7 @@ vector<int> pickSummitFaces(const vector<RawRun> &raw, const vector<int> &candid
 vector<int> chooseResortRuns(const vector<RawRun> &raw, int summitCount) {
 	vector<int> chosen;
 	for (int si = 0; si < summitCount && (int)chosen.size() < kMaxRunsTotal; si++) {
-		// This summit's runs, minus any that would be painted over a run a taller summit already kept. Done before
-		// choosing, so the places they would have taken go to this summit's other faces instead.
+		// Drop runs that overlap one a taller summit kept, before choosing, so their places go to other faces
 		vector<int> candidates;
 		for (int k = 0; k < (int)raw.size(); k++) {
 			if (raw[k].summitIdx != si) continue;
@@ -256,8 +251,7 @@ vector<int> chooseResortRuns(const vector<RawRun> &raw, int summitCount) {
 			for (int kept : chosen) overlapsKept = overlapsKept || overlapFraction(raw[k], raw[kept]) > kMaxRunOverlap;
 			if (!overlapsKept) candidates.push_back(k);
 		}
-		// Taller summits come first and fill the cap. A summit with fewer places left is asked for its best set of
-		// that size: with 2 places, opposite faces (0, 3) beat the first two of its best three (0, 2 of 0, 2, 4).
+		// Ask for the best set of the size left: with 2 places, opposite faces (0, 3) beat (0, 2) from (0, 2, 4)
 		const int placesLeft = std::min(kMaxRunsPerSummit, kMaxRunsTotal - (int)chosen.size());
 		for (int k : pickSummitFaces(raw, candidates, placesLeft)) chosen.push_back(k);
 	}
@@ -267,8 +261,7 @@ vector<int> chooseResortRuns(const vector<RawRun> &raw, int summitCount) {
 float heightAtMm(const vector<float> &h, vec2 p) {
 	// Position in cell units, measured from cell (0, 0)'s center: cell i's center sits at i + 0.5 cells
 	const float fx = p.x / CELL_W_MM - 0.5f, fy = p.y / CELL_H_MM - 0.5f;
-	// The lower-left of the four centers around p, kept so that all four are on the grid. Clamping t to 0..1 then
-	// holds a point past the outermost centers at the edge cells' height instead of extrapolating
+	// Lower-left of the four centers around p, kept on the grid; clamping t holds edge points at the edge height
 	const int i = std::clamp(int(std::floor(fx)), 0, GRID_W - 2), j = std::clamp(int(std::floor(fy)), 0, GRID_H - 2);
 	const float tx = std::clamp(fx - i, 0.0f, 1.0f), ty = std::clamp(fy - j, 0.0f, 1.0f);
 	auto at = [&](int di, int dj) { return h[TerrainGrid::cellIndex(ivec2(i + di, j + dj))]; };
@@ -316,8 +309,7 @@ void resampleEvenly(const vector<vec2> &poly, float spacingMm, vector<vec2> &pts
 	float nextAt = spacingMm;		// Arc length of the next point to place
 	for (size_t k = 0; k + 1 < poly.size(); k++) {
 		const float len = length(poly[k + 1] - poly[k]);
-		// Every point that falls inside this segment. Strictly inside: a point landing exactly on the segment's end
-		// is placed by the next segment (or as the final point), so no point is placed twice
+		// Points strictly inside this segment; one exactly on its end is placed by the next, so none is placed twice
 		for (; nextAt < walked + len; nextAt += spacingMm) emit(k, (nextAt - walked) / len, nextAt);
 		walked += len;
 	}
@@ -332,10 +324,8 @@ SmoothRun smoothRun(const vector<float> &h, const RawRun &raw) {
 	run.smoothClimbMm = maxClimbMm(run.zMm);
 	if (run.smoothClimbMm <= kMaxClimbMm) return run;
 
-	// Smoothing made it climb: the raw cell path instead. Heights come from the cells' own heights, interpolated
-	// along each step, not from heightAtMm: across a diagonal step, bilinear also mixes in the two cells beside it,
-	// which can be higher than both ends. Linear between the two cells can't rise above them, so the fallback climbs
-	// no more than the raw run did, and the search held that to kMaxClimbMm.
+	// Smoothing made it climb: use the raw cell path. Heights interpolate linearly between cells, not heightAtMm:
+	// bilinear across a diagonal step mixes in the side cells, which can be higher, so it could climb again
 	vector<vec2> cellPts;
 	vector<float> cellZ;
 	for (int c : raw.cells) {
@@ -350,8 +340,7 @@ SmoothRun smoothRun(const vector<float> &h, const RawRun &raw) {
 float runSteepness(const SmoothRun &run) {
 	const int n = (int)run.zMm.size();
 	if (n < 2 || run.lengthMm() <= 0.0f) return 0.0f;	// A single point has no slope
-	// Points per window: 25 at 2 mm. The points are evenly spaced, so each window is the same length, except one
-	// that ends on the last point, whose gap can be shorter: dividing by each window's own arc length covers that
+	// Points per window (25 at 2 mm). Divide by each window's own arc length, since the last gap can be shorter
 	const int w = std::min(int(std::lround(kGradeWindowMm / kResampleMm)), n - 1);	// n - 1: a short run is one window
 	float steepest = 0.0f;
 	for (int i = 0; i + w < n; i++)
@@ -364,13 +353,11 @@ float steepnessDeg(float steepness) {
 }
 
 void gradeRuns(vector<Run> &runs) {
-	// Rank order: gentlest first. Ties keep their order in runs (by summit, then slot), though it doesn't matter for
-	// the grades: a tie group shares one grade
+	// Rank order, gentlest first (stable, though tie groups share a grade anyway)
 	vector<int> order(runs.size());
 	for (size_t k = 0; k < order.size(); k++) order[k] = (int)k;
 	std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return runs[a].steepness < runs[b].steepness; });
-	// Thirds by rank: whatever the sand gives, its gentlest third is green. A run as steep as the one before it joins
-	// its tie group and takes that group's grade (the grade of the group's first, gentlest rank)
+	// Thirds by rank; a run as steep as the previous one takes its grade
 	const int n = (int)runs.size();
 	for (int r = 0; r < n; r++) {
 		const bool tiesPrevious = r > 0 && runs[order[r]].steepness == runs[order[r - 1]].steepness;

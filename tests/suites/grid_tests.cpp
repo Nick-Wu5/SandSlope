@@ -1,4 +1,4 @@
-// resort_test: the helpers every phase shares (grid_utils.hpp): the min-priority queue, 8-neighbors, and the slope
+// resort_test: the helpers every part of the analysis shares (grid_utils.hpp): the min-priority queue, 8-neighbors, and the slope
 // helper.
 
 #include "suites/suites.hpp"

@@ -19,8 +19,7 @@ void Calibration::reset() {
 }
 
 mat3 Calibration::homography() const {
-	// Unit square -> quad (Heckbert, "Fundamentals of Texture Mapping", 1989).
-	// Maps (0,0),(1,0),(1,1),(0,1) to corners 0..3:
+	// Unit square (0,0),(1,0),(1,1),(0,1) -> corners 0..3 (Heckbert, "Fundamentals of Texture Mapping", 1989):
 	//   x = (a u + b v + c) / (g u + h v + 1),  y = (d u + e v + f) / (g u + h v + 1)
 	float x0 = corners[0].x, y0 = corners[0].y;
 	float x1 = corners[1].x, y1 = corners[1].y;
@@ -44,7 +43,7 @@ mat3 Calibration::homography() const {
 }
 
 vector<uint8_t> Calibration::kinectRegion(int w, int h) const {
-	// A pixel is inside if the inverse homography (Kinect uv -> screen uv) lands its center within the screen (0..1)
+	// Inside if the pixel center maps into screen uv 0..1
 	mat3 toScreen = inverse(homography());	// Kinect uv -> screen uv
 	vector<uint8_t> region(w * h);
 	for (int y = 0; y < h; y++) {

@@ -8,27 +8,22 @@ using namespace glm;
 
 RunSample sampleRun(const Run &run, float sMm) {
 	const int n = (int)run.pts.size();
-	// A finished run always has at least two points (a start and a base); these guards only keep a bad Run from
-	// reading past the end. The direction is arbitrary but unit length, so callers never divide by zero.
+	// Guards for a malformed Run (a real one has 2+ points); unit direction so callers never divide by zero
 	if (n == 0) return { vec2(0.0f), vec2(1.0f, 0.0f), vec2(0.0f, 1.0f) };
 	if (n == 1) return { run.pts[0], vec2(1.0f, 0.0f), vec2(0.0f, 1.0f) };
 
 	const float s = glm::clamp(sMm, 0.0f, run.lengthMm);
 
-	// Which segment s falls on. Point k sits exactly k * kResampleMm along the run, for every point but the last
-	// (resampleEvenly places them that way), so segment k covers k * kResampleMm .. (k + 1) * kResampleMm and its
-	// number is s / kResampleMm, rounded down: no search. The last gap can be shorter than kResampleMm, so at the
-	// very end the division can land one past the last segment; std::min keeps it on the last one.
+	// Point k sits at k * kResampleMm, so the segment is s / kResampleMm rounded down: no search. The last gap can
+	// be shorter, so min keeps the end on the last segment
 	const int k = std::min(int(s / kResampleMm), n - 2);
 
-	// How far along that segment, 0..1. From the points' own arc lengths rather than kResampleMm, so the short last
-	// segment interpolates right too
+	// Fraction along the segment, from the points' own arc lengths so the short last segment works too
 	const float segLen = run.s[k + 1] - run.s[k];
 	const float t = segLen > 0.0f ? glm::clamp((s - run.s[k]) / segLen, 0.0f, 1.0f) : 0.0f;
 	const vec2 a = run.pts[k], b = run.pts[k + 1];
 
-	// Consecutive run points are always distinct (each is at least part of a 2 mm step along the curve), so the
-	// segment has a direction; the guard is for a malformed Run
+	// Run points are always distinct; the guard is for a malformed Run
 	const vec2 d = b - a;
 	const vec2 tangent = length(d) > 1e-6f ? d / length(d) : vec2(1.0f, 0.0f);
 	return { mix(a, b, t), tangent, vec2(-tangent.y, tangent.x) };
@@ -36,13 +31,10 @@ RunSample sampleRun(const Run &run, float sMm) {
 
 SkierPose skierPose(const Skier &skier) {
 	const RunSample here = sampleRun(skier.run(), skier.sMm);
-	// The carve's phase advances with distance, not time: one full cycle every kCarveWavelengthMm down the run. A
-	// faster skier carves the same shape, just sooner, as real skiers on one slope leave similar tracks
+	// Phase advances with distance, not time, so a faster skier carves the same shape, just sooner
 	const float phase = skier.carvePhase0 + 2.0f * pi<float>() * skier.sMm / kCarveWavelengthMm;
 	const float offset = kCarveAmpMm * std::sin(phase);
-	// cos where the offset has sin: the heading follows the offset's rate of change, which is the direction the
-	// skier's center is actually moving. Largest (most sideways) where the offset crosses 0, back to straight down
-	// the run where the offset peaks and the skier turns back
+	// cos where the offset has sin: the heading follows the offset's rate of change, the way the skier actually moves
 	const float heading = std::atan2(here.tangent.y, here.tangent.x) + radians(kCarveSwingDeg) * std::cos(phase);
 	return { here.point + offset * here.normal, heading, offset };
 }
@@ -88,16 +80,14 @@ void SkierSystem::onResultSwap(shared_ptr<const ResortAnalysis> result) {
 	for (size_t i = 0; i < skiers.size();) {
 		Skier &skier = skiers[i];
 		if (skier.result != current) {
-			// Still on the result that was fading out: a second rebuild came before its fade ended. That result is
-			// dropped now (the app drops its strips the same way), so its skiers go with it
+			// On a result still fading from an earlier swap: dropped now, as the app drops its strips
 			skiers.erase(skiers.begin() + i);
 			fadedOut++;
 			continue;
 		}
 		const int to = continuesAs[skier.runIdx];
 		if (to >= 0) {
-			// The same run in the new result: carry on from the same place. Scaled by the length ratio, so a skier
-			// halfway down stays halfway down even if the run got a little longer or shorter
+			// Same run in the new result: carry on at the same fraction of its length
 			skier.sMm *= result->runs[to].lengthMm / skier.run().lengthMm;
 			skier.result = result;
 			skier.runIdx = to;
@@ -121,8 +111,7 @@ void SkierSystem::onResultSwap(shared_ptr<const ResortAnalysis> result) {
 	runIsNew = std::move(isNew);
 	for (int r = 0; r < n; r++)
 		if (runIsNew[r]) {
-			// Each new run's first spawn after a random wait, like every later one: started at the same moment, the
-			// runs would otherwise all spawn at once
+			// Random first wait, so new runs don't all spawn at once
 			spawnTimers[r] = nextSpawnWait();
 			seed(r);
 		}
@@ -130,8 +119,7 @@ void SkierSystem::onResultSwap(shared_ptr<const ResortAnalysis> result) {
 
 void SkierSystem::update(float dtSec, float runFade) {
 	fade = glm::clamp(runFade, 0.0f, 1.0f);
-	// Elapsed time, not frames: a skier covers speedMmS * dt each frame, so a second of frames at 30 fps or at 144 fps
-	// adds up to the same distance. Clamped, so a hitch slows skiers for that frame instead of teleporting them
+	// By elapsed time, so speed is the same at any frame rate; clamped so a hitch can't teleport skiers
 	const float dt = glm::clamp(dtSec, 0.0f, kMaxDtSec);
 	for (Skier &skier : skiers) {
 		skier.sMm += skier.speedMmS * dt;
@@ -161,8 +149,7 @@ void SkierSystem::update(float dtSec, float runFade) {
 	for (int r = 0; r < (int)spawnTimers.size(); r++) {
 		spawnTimers[r] -= dt;
 		if (spawnTimers[r] > 0.0f) continue;
-		// A full run (or resort) skips this spawn rather than saving it up: once skiers leave, spawning picks up at
-		// the usual pace instead of releasing a burst
+		// A full run skips this spawn instead of saving it up, so there's no burst once skiers leave
 		if (countOnRun(r) < kMaxSkiersPerRun && (int)skiers.size() < kMaxSkiers) spawn(r, 0.0f);
 		spawnTimers[r] = nextSpawnWait();
 	}
