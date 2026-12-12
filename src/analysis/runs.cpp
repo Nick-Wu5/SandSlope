@@ -263,3 +263,128 @@ vector<int> chooseResortRuns(const vector<RawRun> &raw, int summitCount) {
 	}
 	return chosen;
 }
+
+float heightAtMm(const vector<float> &h, vec2 p) {
+	// Position in cell units, measured from cell (0, 0)'s center: cell i's center sits at i + 0.5 cells
+	const float fx = p.x / CELL_W_MM - 0.5f, fy = p.y / CELL_H_MM - 0.5f;
+	// The lower-left of the four centers around p, kept so that all four are on the grid. Clamping t to 0..1 then
+	// holds a point past the outermost centers at the edge cells' height instead of extrapolating
+	const int i = std::clamp(int(std::floor(fx)), 0, GRID_W - 2), j = std::clamp(int(std::floor(fy)), 0, GRID_H - 2);
+	const float tx = std::clamp(fx - i, 0.0f, 1.0f), ty = std::clamp(fy - j, 0.0f, 1.0f);
+	auto at = [&](int di, int dj) { return h[TerrainGrid::cellIndex(ivec2(i + di, j + dj))]; };
+	const float bottom = mix(at(0, 0), at(1, 0), tx), top = mix(at(0, 1), at(1, 1), tx);
+	return mix(bottom, top, ty);
+}
+
+vector<vec2> downsampleCells(const vector<int> &cells, int n) {
+	vector<vec2> pts;
+	for (size_t k = 0; k < cells.size(); k++)
+		if (k % n == 0 || k + 1 == cells.size())	// Every n-th cell, and the last one (the base) whatever its index
+			pts.push_back(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(cells[k])));
+	return pts;
+}
+
+vector<vec2> chaikin(const vector<vec2> &poly, int rounds) {
+	vector<vec2> cur = poly;
+	for (int r = 0; r < rounds && cur.size() > 2; r++) {	// 2 points or fewer have no corner to cut
+		vector<vec2> out = { cur.front() };
+		for (size_t k = 0; k + 1 < cur.size(); k++) {
+			const vec2 p = cur[k], q = cur[k + 1];
+			out.push_back(0.75f * p + 0.25f * q);
+			out.push_back(0.25f * p + 0.75f * q);
+		}
+		out.push_back(cur.back());
+		cur = std::move(out);
+	}
+	return cur;
+}
+
+void resampleEvenly(const vector<vec2> &poly, float spacingMm, vector<vec2> &pts, vector<float> &s,
+					const vector<float> *zIn, vector<float> *zOut) {
+	pts.clear();
+	s.clear();
+	if (zOut) zOut->clear();
+	if (poly.empty()) return;
+	auto emit = [&](size_t seg, float t, float arc) {	// The point t of the way along segment seg -> seg + 1
+		const size_t next = std::min(seg + 1, poly.size() - 1);
+		pts.push_back(mix(poly[seg], poly[next], t));
+		s.push_back(arc);
+		if (zIn && zOut) zOut->push_back(mix((*zIn)[seg], (*zIn)[next], t));
+	};
+	emit(0, 0.0f, 0.0f);
+	float walked = 0.0f;			// Arc length at the start of the current segment
+	float nextAt = spacingMm;		// Arc length of the next point to place
+	for (size_t k = 0; k + 1 < poly.size(); k++) {
+		const float len = length(poly[k + 1] - poly[k]);
+		// Every point that falls inside this segment. Strictly inside: a point landing exactly on the segment's end
+		// is placed by the next segment (or as the final point), so no point is placed twice
+		for (; nextAt < walked + len; nextAt += spacingMm) emit(k, (nextAt - walked) / len, nextAt);
+		walked += len;
+	}
+	// The last point, at the polyline's whole length (unless the polyline was a single point)
+	if (walked > s.back()) emit(poly.size() - 1, 0.0f, walked);
+}
+
+SmoothRun smoothRun(const vector<float> &h, const RawRun &raw) {
+	SmoothRun run;
+	resampleEvenly(chaikin(downsampleCells(raw.cells)), kResampleMm, run.pts, run.s);
+	for (const vec2 &p : run.pts) run.zMm.push_back(heightAtMm(h, p));
+	run.smoothClimbMm = maxClimbMm(run.zMm);
+	if (run.smoothClimbMm <= kMaxClimbMm) return run;
+
+	// Smoothing made it climb: the raw cell path instead. Heights come from the cells' own heights, interpolated
+	// along each step, not from heightAtMm: across a diagonal step, bilinear also mixes in the two cells beside it,
+	// which can be higher than both ends. Linear between the two cells can't rise above them, so the fallback climbs
+	// no more than the raw run did, and the search held that to kMaxClimbMm.
+	vector<vec2> cellPts;
+	vector<float> cellZ;
+	for (int c : raw.cells) {
+		cellPts.push_back(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(c)));
+		cellZ.push_back(h[c]);
+	}
+	resampleEvenly(cellPts, kResampleMm, run.pts, run.s, &cellZ, &run.zMm);
+	run.fellBack = true;
+	return run;
+}
+
+float runSteepness(const SmoothRun &run) {
+	const int n = (int)run.zMm.size();
+	if (n < 2 || run.lengthMm() <= 0.0f) return 0.0f;	// A single point has no slope
+	// Points per window: 25 at 2 mm. The points are evenly spaced, so each window is the same length, except one
+	// that ends on the last point, whose gap can be shorter: dividing by each window's own arc length covers that
+	const int w = std::min(int(std::lround(kGradeWindowMm / kResampleMm)), n - 1);	// n - 1: a short run is one window
+	float steepest = 0.0f;
+	for (int i = 0; i + w < n; i++)
+		steepest = std::max(steepest, (run.zMm[i] - run.zMm[i + w]) / (run.s[i + w] - run.s[i]));
+	return steepest;
+}
+
+float steepnessDeg(float steepness) {
+	return degrees(std::atan(steepness));
+}
+
+void gradeRuns(vector<Run> &runs) {
+	// Rank order: gentlest first. Ties keep their order in runs (by summit, then slot), though it doesn't matter for
+	// the grades: a tie group shares one grade
+	vector<int> order(runs.size());
+	for (size_t k = 0; k < order.size(); k++) order[k] = (int)k;
+	std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return runs[a].steepness < runs[b].steepness; });
+	// Thirds by rank: whatever the sand gives, its gentlest third is green. A run as steep as the one before it joins
+	// its tie group and takes that group's grade (the grade of the group's first, gentlest rank)
+	const int n = (int)runs.size();
+	for (int r = 0; r < n; r++) {
+		const bool tiesPrevious = r > 0 && runs[order[r]].steepness == runs[order[r - 1]].steepness;
+		runs[order[r]].grade = tiesPrevious ? runs[order[r - 1]].grade : Grade(3 * r / n);
+	}
+}
+
+vector<Run> finishRuns(const vector<RawRun> &raw, const vector<int> &chosen, const vector<SmoothRun> &smooth) {
+	vector<Run> runs;
+	for (size_t n = 0; n < chosen.size(); n++) {
+		const RawRun &r = raw[chosen[n]];
+		const SmoothRun &sm = smooth[n];
+		runs.push_back({ r.summitIdx, r.slot, r.baseId, sm.pts, sm.s, sm.lengthMm(), runSteepness(sm), Grade::Green });
+	}
+	gradeRuns(runs);	// Grades only mean something together, so they're set once every run is in
+	return runs;
+}

@@ -52,6 +52,8 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 	result->debug.runSearch = searchFromBases(h, result->bases);
 	result->debug.rawRuns = traceRawRuns(h, result->debug.runSearch, result->summits, result->bases);
 	result->debug.chosenRuns = chooseResortRuns(result->debug.rawRuns, (int)result->summits.size());
+	for (int k : result->debug.chosenRuns) result->debug.smoothRuns.push_back(smoothRun(h, result->debug.rawRuns[k]));
+	result->runs = finishRuns(result->debug.rawRuns, result->debug.chosenRuns, result->debug.smoothRuns);
 	result->debug.runsMs = chrono::duration<double, milli>(chrono::steady_clock::now() - runsStart).count();
 
 	return result;

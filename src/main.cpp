@@ -56,6 +56,7 @@ bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and hig
 bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
 bool showDrainage = true;				// Resort view: the drainage tint under everything; toggle with Shift+R
 bool showNearMiss = false;				// Resort view: ring the near-miss base (a camp that isn't a base); toggle with N
+bool showRawRuns = true;				// Resort view: the raw cell paths under the smoothed runs (on by default); toggle with X
 
 // What the overlay's one image layer holds, so the Resort view repaints it only when it would change: the result
 // it was painted from, and whether the drainage tint was in it
@@ -79,12 +80,16 @@ const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f
 // A ring rather than a filled disk, so it never looks like a base.
 const vec4 NEAR_MISS_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
 const float NEAR_MISS_DOT_MM = 6.0f;
-// Raw runs (Phase 5 Step 5, debug only): plain thin lines through the cell centers, one color per summit, so you
-// can tell which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
+// Runs (Phase 5, debug until Step 8 draws the graded strips): plain thin lines along the smoothed runs, one color per
+// summit, so you can tell which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
 // magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
 const vec3 RUN_RGB[6] = { vec3(1.0f, 0.95f, 0.1f), vec3(0.25f, 1.0f, 0.3f), vec3(0.1f, 0.95f, 0.95f),
 						  vec3(1.0f, 1.0f, 1.0f), vec3(1.0f, 0.2f, 0.2f), vec3(0.6f, 0.4f, 1.0f) };	// Yellow, green, cyan, white, red, violet
 const float RUN_LINE_MM = 4.0f;		// About one cell wide (4.7 x 4.7 mm cells): thin, but readable from a step back
+// Raw runs under the smoothed ones (on by default; X hides them): thinner and half see-through in the same color, so you can see how
+// far smoothing moved each run off its cells
+const float RAW_RUN_LINE_MM = 2.0f;
+const float RAW_RUN_ALPHA = 0.5f;
 
 // Kinect (libfreenect) state
 unique_ptr<Freenect::Freenect> freenect;	// libfreenect context + event thread (owns the device)
@@ -137,6 +142,7 @@ void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
 void addRunLayer();
+void addRawRunLayer();
 void addNearMissLayer();
 void logGridSize();
 void logRebuild(const string &why, double totalMs);
@@ -607,8 +613,16 @@ void logRebuild(const string &why, double totalMs) {
 		out << '\n';
 		for (int k : mine) {
 			const RawRun &r = rawRuns[k];
-			out << indent << "       slot " << r.slot << "  " << setw(4) << r.lengthMm() << " mm long, fall line "
-				<< r.arcMm[r.leadInCells - 1] << " mm, to base " << r.baseId + 1 << '\n';
+			const size_t n = std::find(chosen.begin(), chosen.end(), k) - chosen.begin();	// Same place in all three lists
+			const SmoothRun &sm = resort->debug.smoothRuns[n];
+			const Run &run = resort->runs[n];
+			static const char *GRADE_NAME[3] = { "green", "blue", "black" };
+			out << indent << "       slot " << r.slot << "  " << left << setw(5) << GRADE_NAME[int(run.grade)] << right << " "
+				<< setw(2) << steepnessDeg(run.steepness) << " deg, " << setw(4) << r.lengthMm() << " mm long ("
+				<< sm.lengthMm() << " smoothed), fall line " << r.arcMm[r.leadInCells - 1] << " mm, to base " << r.baseId + 1;
+			if (sm.fellBack) out << "; smoothing climbed " << setprecision(1) << sm.smoothClimbMm << setprecision(0)
+								 << " mm, so it's the raw path";
+			out << '\n';
 		}
 		keptBefore += (int)mine.size();
 	}
@@ -637,6 +651,7 @@ void addResortView() {
 	}
 	overlay.addImage();
 
+	if (showRawRuns) addRawRunLayer();	// Phase 5 debug, under the smoothed runs
 	addRunLayer();			// Phase 5. First of the markers, so the base and summit dots stay on top of the runs
 	addBaseCenterLayer();	// Phase 3
 	addSummitLayer();		// Phase 4
@@ -697,17 +712,30 @@ void addSummitLayer() {
 	}
 }
 
-// Runs (Phase 5, Step 5): each chosen raw run as a plain line through its cell centers, in its summit's color.
-// Raw on purpose: this is how the search itself sees the sand, before Step 6 smooths it. One short strip per step,
-// plus a dot at each cell so the 45-degree turns don't leave notches between square strip ends.
+// Runs (Phase 5, Steps 6-7): each finished run as a plain line through its evenly spaced points, in its
+// summit's color. One short strip per 2 mm step, plus a dot at each point so bends don't leave notches between
+// square strip ends. Step 8 replaces these lines with the graded strips.
 void addRunLayer() {
+	for (const Run &run : resort->runs) {
+		const vec4 color(RUN_RGB[run.summitIdx % 6], 1.0f);
+		const vector<vec2> &pts = run.pts;
+		for (size_t i = 0; i < pts.size(); i++) {
+			overlay.addDot(Calibration::mmToUV(pts[i]), 0.5f * RUN_LINE_MM, color);
+			if (i > 0) overlay.addStrip(Calibration::mmToUV(pts[i - 1]), Calibration::mmToUV(pts[i]), RUN_LINE_MM, color);
+		}
+	}
+}
+
+// Raw runs (Phase 5 debug, on by default, X toggles): each chosen run's cell path, how the search itself sees the sand, drawn thin and half
+// see-through under the smoothed run, to compare the two. One strip per step, a dot at each cell for the 45-degree turns.
+void addRawRunLayer() {
 	for (int k : resort->debug.chosenRuns) {
 		const RawRun &r = resort->debug.rawRuns[k];
-		const vec4 color(RUN_RGB[r.summitIdx % 6], 1.0f);
+		const vec4 color(RUN_RGB[r.summitIdx % 6], RAW_RUN_ALPHA);
 		auto uvOf = [](int idx) { const ivec2 c = TerrainGrid::cellOf(idx); return TerrainGrid::cellCenterUV(c.x, c.y); };
 		for (size_t i = 0; i < r.cells.size(); i++) {
-			overlay.addDot(uvOf(r.cells[i]), 0.5f * RUN_LINE_MM, color);
-			if (i > 0) overlay.addStrip(uvOf(r.cells[i - 1]), uvOf(r.cells[i]), RUN_LINE_MM, color);
+			overlay.addDot(uvOf(r.cells[i]), 0.5f * RAW_RUN_LINE_MM, color);
+			if (i > 0) overlay.addStrip(uvOf(r.cells[i - 1]), uvOf(r.cells[i]), RAW_RUN_LINE_MM, color);
 		}
 	}
 }
@@ -885,6 +913,10 @@ void keyCallback(GLFWwindow *window, int key, int scancode, int action, int mods
 	case GLFW_KEY_N:	// Debug: Resort view, ring the near-miss base
 		showNearMiss = !showNearMiss;
 		cerr << "Resort view: near-miss base " << (showNearMiss ? "on" : "off") << endl;
+		break;
+	case GLFW_KEY_X:	// Debug: Resort view, the raw runs under the smoothed ones
+		showRawRuns = !showRawRuns;
+		cerr << "Resort view: raw runs " << (showRawRuns ? "on" : "off") << endl;
 		break;
 	case GLFW_KEY_G:	// Debug: terrain grid markers (corners, ruler ticks, highest cell); Shift+G: save the grid
 		if (mods & GLFW_MOD_SHIFT) { saveGrid(); break; }

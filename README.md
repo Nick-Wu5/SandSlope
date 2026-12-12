@@ -93,5 +93,6 @@ To check both settings, press **G** outside calibration mode:
 | R       | Toggle Resort view (debug): bases, summits, runs on gray |
 | Shift+R | Resort view: toggle the drainage tint                    |
 | N       | Resort view: ring the near-miss base (debug)             |
+| X       | Resort view: hide / show raw runs under the smoothed ones |
 | C       | Toggle calibration mode                                  |
 | Esc     | Quit                                                     |

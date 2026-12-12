@@ -33,5 +33,10 @@ void testSearch(const std::string &name);
 void testRawRuns(const std::string &name);
 void testChooseRules();
 void testChoose(const std::string &name);
+void testSmoothRules();
+// svgPath: where to write a plot of the runs (empty = none)
+void testSmooth(const std::string &name, const std::string &svgPath);
+void testGradeRules();
+void testGrade(const std::string &name);
 
 #endif

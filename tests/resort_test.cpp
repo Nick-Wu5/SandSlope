@@ -48,7 +48,7 @@ using namespace std;
 // Every command `resort_test all` runs: together they cover every check in every suite
 static const vector<vector<string>> ALL_COMMANDS = {
 	{ "terrain", "runs" }, { "drainage", "all" }, { "bases" }, { "camps", "all" },
-	{ "summits", "all" }, { "merge" }, { "disk" }, { "search", "all" }, { "rawruns", "all" }, { "choose", "all" },
+	{ "summits", "all" }, { "merge" }, { "disk" }, { "search", "all" }, { "rawruns", "all" }, { "choose", "all" }, { "smooth", "all" }, { "grade", "all" },
 	{ "pq" }, { "grid" }, { "gridfile" }, { "slope" }, { "paths" }, { "labels" },
 };
 
@@ -110,6 +110,27 @@ static bool runCommand(const vector<string> &args) {
 			for (const string &name : RUN_TERRAINS) testChoose(name);
 		} else
 			testChoose(which);
+	} else if (cmd == "smooth" && argc > 2) {
+		const string which = argv(2);
+		if (which == "rules")
+			testSmoothRules();
+		else if (which == "all") {
+			testSmoothRules();
+			for (const string &name : RUN_TERRAINS) testSmooth(name, "");
+		} else {
+			// The plot goes in build/, named after the terrain (a saved grid: its file name without the folder)
+			const string base = which.substr(which.find_last_of('/') + 1);
+			testSmooth(which, "build/smooth_" + base.substr(0, base.rfind(".txt")) + ".svg");
+		}
+	} else if (cmd == "grade" && argc > 2) {
+		const string which = argv(2);
+		if (which == "rules")
+			testGradeRules();
+		else if (which == "all") {
+			testGradeRules();
+			for (const string &name : RUN_TERRAINS) testGrade(name);
+		} else
+			testGrade(which);
 	} else if (cmd == "disk") {
 		testDisks();
 	} else if (cmd == "merge") {
@@ -186,6 +207,8 @@ int main(int argc, char **argv) {
 				"       resort_test terrain <steepgentle|cliffcone|pitcone|runs>\n"
 				"       resort_test search|rawruns|choose <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all>\n"
 				"       resort_test choose rules\n"
+				"       resort_test smooth <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>   (one terrain: also writes build/smooth_<name>.svg)\n"
+				"       resort_test grade <cone|steepgentle|piles20|ridge|cliffcone|pitcone|flat|all|rules>\n"
 				"       resort_test <command> tests/grids/<saved grid>.txt   (a grid saved with Shift+G, in place of a name)\n"
 				"       resort_test bases | disk | merge | slope | labels | paths | pq | grid | gridfile\n";
 		return 1;

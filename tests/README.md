@@ -61,6 +61,10 @@ the command applies to.
 | `rawruns <name>` | Phase 5: every start around each summit and its raw run (length, base, climb, heading). |
 | `choose <name>` | Phase 5: which runs are kept and why (same face, overlap, cap), with a map of the kept runs. |
 | `choose rules` | Phase 5: the choosing rules on hand-made runs. |
+| `smooth <name>` | Phase 5: each chosen run smoothed (points, lengths, climb, how far it moved, fallback), and a plot of raw against smoothed runs in `build/smooth_<name>.svg`. |
+| `grade <name>` | Phase 5: the finished runs, gentlest first, with their steepest 5 cm stretch, grade, and how long Phase 5 took. |
+| `grade rules` | Phase 5: steepness and the thirds-by-rank grading on hand-made runs. |
+| `smooth rules` | Phase 5: the smoothing pieces (bilinear height, downsampling, Chaikin, even resampling) on hand-made lines. |
 | `gridfile` | Saving and reading back a grid file. |
 | `change [<before> <after>]` | When the analysis rebuilds: noise, fingerprints and a dig. With two saved grids, how far the sand moved between them and whether that rebuilds. |
 | `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors, the slope measure. |

@@ -138,4 +138,81 @@ std::vector<int> pickSummitFaces(const std::vector<RawRun> &raw, const std::vect
 // Returns indices into raw, ordered by summit, then slot.
 std::vector<int> chooseResortRuns(const std::vector<RawRun> &raw, int summitCount);
 
+// ---- Smoothing a chosen run (Step 6) ----------------------------------------------------------
+// Points are in sandbox mm (glm::vec2), like Summit::xMm / yMm and TerrainGrid::cellCenterMM.
+
+// Height (mm) at point p: bilinear between the four cell centers around it. A point beyond the outermost cell
+// centers (within half a cell of the wall) uses the nearest edge cells, so every point in the box has a height.
+float heightAtMm(const std::vector<float> &h, glm::vec2 p);
+
+// Every n-th cell of cells, always the first and last, as cell centers in mm. Fewer, farther-apart points to
+// smooth: what gets rounded is then the run's real bends, not the 45-degree zigzag from cell to cell.
+std::vector<glm::vec2> downsampleCells(const std::vector<int> &cells, int n = kKeepEveryNthCell);
+
+// Chaikin corner cutting, `rounds` passes. Each pass replaces every segment P -> Q with the two points 1/4 and 3/4
+// along it, and keeps the two endpoints, so a polyline of n points becomes 2n - 2 + 2 = 2n points. Each pass cuts
+// every corner off and rounds it; the curve stays inside the original polyline's corners and never gets longer.
+std::vector<glm::vec2> chaikin(const std::vector<glm::vec2> &poly, int rounds = kChaikinRounds);
+
+// The polyline poly resampled at even arc length: a point every spacingMm from the first point, then the last
+// point (so the final gap can be shorter). The points lie on poly. s gets each point's arc length along poly
+// (s[0] = 0, s.back() = poly's whole length). If zIn is given (one value per point of poly), zOut gets it
+// interpolated linearly along each segment at every output point.
+void resampleEvenly(const std::vector<glm::vec2> &poly, float spacingMm, std::vector<glm::vec2> &pts,
+					std::vector<float> &s, const std::vector<float> *zIn = nullptr, std::vector<float> *zOut = nullptr);
+
+// A chosen run in its final shape, before grading: evenly spaced points with heights and arc length
+struct SmoothRun {
+	std::vector<glm::vec2> pts;		// Evenly spaced points, kResampleMm apart (the last gap can be shorter), mm
+	std::vector<float> zMm;			// Height at each point, mm
+	std::vector<float> s;			// Arc length at each point, mm (s[0] = 0): what skiers move along in Phase 6
+	bool fellBack = false;			// True if smoothing made it climb, so this is the raw cell path instead
+	float smoothClimbMm = 0.0f;		// How far the smoothed curve climbed (maxClimbMm), kept or not: for the log
+	float lengthMm() const { return s.empty() ? 0.0f : s.back(); }
+};
+
+// The final shape of one raw run: downsampleCells, chaikin, resampleEvenly, heights from heightAtMm. Then the
+// "never climbs" check again (maxClimbMm of the heights must be at most kMaxClimbMm): smoothing cuts corners, and a
+// cut corner can leave the valley the search followed and ride up its side. If it fails, the run falls back to its
+// raw cell path, resampled the same way, with heights interpolated between the cells' own heights (which the
+// search already held to kMaxClimbMm, so the fallback always passes) and fellBack set.
+SmoothRun smoothRun(const std::vector<float> &h, const RawRun &raw);
+
+// ---- Grading, and the finished runs (Step 7) --------------------------------------------------
+
+enum class Grade { Green, Blue, Black };
+
+// A finished run, as the rest of the resort sees it (drawing in Step 8, skiers in Phase 6)
+struct Run {
+	int summitIdx;					// Index into ResortAnalysis::summits
+	int slot;						// Start slot 0 .. kStartSlots - 1 (angle = 360 / kStartSlots * slot)
+	int baseId;						// The base it ends at (index into ResortAnalysis::bases)
+	std::vector<glm::vec2> pts;		// Smoothed, evenly spaced points, mm (see SmoothRun)
+	std::vector<float> s;			// Arc length at each point, mm: what skiers move along in Phase 6
+	float lengthMm;
+	float steepness;				// Steepest kGradeWindowMm stretch: its drop / its length (see runSteepness)
+	Grade grade;
+};
+
+// How steep a run is at its steepest: over every stretch of kGradeWindowMm along it (from each point to the point
+// kGradeWindowMm / kResampleMm points on), the drop from its start to its end divided by its arc length; the
+// largest. A rise counts as no drop, so the result is never below 0. A run shorter than one window uses its whole
+// length. A ratio, like a slope (0.5 = 26.6 degrees); steepnessDeg turns it into degrees.
+float runSteepness(const SmoothRun &run);
+
+// A steepness ratio as an angle in degrees: atan(steepness)
+float steepnessDeg(float steepness);
+
+// Grades by rank, relative to each other: sorted gentlest first, the run at rank r of n gets floor(3r / n): the
+// gentlest third green, the middle blue, the steepest black. Runs exactly as steep as each other are
+// one tie group and all get the grade of the group's first rank, so a run is never graded harder than one just as
+// steep: a single round pile, whose runs all tie, is all green. Sets each run's grade; the runs stay in their order.
+void gradeRuns(std::vector<Run> &runs);
+
+// The finished runs: one per chosen run, in chosen order (by summit, then slot), from its raw run (summit, slot,
+// base) and its smoothed shape (points, arc length, steepness), then graded together by gradeRuns.
+// smooth[n] is chosen[n] smoothed (see ResortAnalysis::Debug::smoothRuns).
+std::vector<Run> finishRuns(const std::vector<RawRun> &raw, const std::vector<int> &chosen,
+							const std::vector<SmoothRun> &smooth);
+
 #endif

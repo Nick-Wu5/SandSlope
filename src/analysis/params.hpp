@@ -97,5 +97,18 @@ constexpr float kRunStripWidthMm = 60.0f;
 // near the base they share: with 60 mm strips the kept runs on the test terrains overlap 25-45% (cliffcone 45%),
 // so this can't go much lower without dropping runs that only merge at the bottom.
 constexpr float kMaxRunOverlap = 0.75f;
+// Smoothing (Step 6). A raw run zigzags from cell to cell in 45-degree steps; these turn it into a smooth curve.
+// Keep every 4th cell before smoothing (always the first and last): about 19 mm between control points, so the
+// smoothing rounds the run's real bends, not the cell-to-cell staircase
+constexpr int kKeepEveryNthCell = 4;
+// Corner-cutting passes (Chaikin). Each pass doubles the points and rounds every corner further; 3 if runs still
+// look jagged
+constexpr int kChaikinRounds = 2;
+// Spacing of the final, evenly spaced run points, mm. Even spacing lets grading (Step 7) slide a fixed window of
+// points along a run, and lets skiers (Phase 6) move along the run by arc length
+constexpr float kResampleMm = 2.0f;
+// Grading (Step 7): a run is as hard as its steepest stretch this long (25 points at kResampleMm). Long enough that
+// one noisy cell or a lip at the start can't make a run black, short enough to catch a steep pitch in an easy run
+constexpr float kGradeWindowMm = 50.0f;
 
 #endif
