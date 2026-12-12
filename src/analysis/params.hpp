@@ -111,4 +111,11 @@ constexpr float kResampleMm = 2.0f;
 // one noisy cell or a lip at the start can't make a run black, short enough to catch a steep pitch in an easy run
 constexpr float kGradeWindowMm = 50.0f;
 
+// Drawing (Step 8). Tunable: the look, judged from a few feet back, the way the audience sees it.
+// Each run is a kRunStripWidthMm strip: a colored line along each edge, and a faint wash of the same color between.
+constexpr float kRunEdgeAlpha = 0.70f;	// Opacity of a run's edge lines: carries the grade color across the room
+constexpr float kRunFillAlpha = 0.12f;	// Opacity of the wash inside the edges, so the sand shows through. 0 = outlines only
+// Fixed: on every rebuild the old runs fade out and the new ones fade in over this long (s), so they never pop
+constexpr float kRunFadeSec = 1.0f;
+
 #endif

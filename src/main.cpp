@@ -51,6 +51,11 @@ bool showRawHeights = false;			// Debug: render the unfiltered height map instea
 // Terrain grid (screen-space heights), the resort analysis built from it, and the overlay pass drawn on top
 TerrainGrid terrainGrid;
 shared_ptr<const ResortAnalysis> resort;	// Latest analysis, replaced whole on each rebuild (null until the first)
+// The cross-fade on each rebuild: the result before it, whose runs fade out while the new result's fade in, over
+// kRunFadeSec from fadeStart. Holding the shared_ptr keeps the old result (and its runs) alive just for the fade;
+// it's released once the fade is done.
+shared_ptr<const ResortAnalysis> fadingOut;
+double fadeStart = -1e9;	// glfwGetTime() of the last swap; long ago, so nothing fades before the first rebuild
 Overlay overlay;
 bool showDebugMarkers = false;			// Debug: grid corner dots, ruler ticks and highest-cell dot; toggle with G
 bool showResortView = false;			// Debug: the resort analysis on plain gray, a layer per phase; toggle with R
@@ -80,12 +85,15 @@ const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f
 // A ring rather than a filled disk, so it never looks like a base.
 const vec4 NEAR_MISS_COLOR(0.0f, 0.0f, 0.0f, 1.0f);
 const float NEAR_MISS_DOT_MM = 6.0f;
-// Runs (Phase 5, debug until Step 8 draws the graded strips): plain thin lines along the smoothed runs, one color per
-// summit, so you can tell which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
+// Raw runs (Phase 5 debug, X): plain thin lines through each run's cells, one color per summit, so you can tell
+// which peak a run came from where runs cross. None of these is a base hue (blue, orange), the summit
 // magenta or gray. At most 6 runs means at most 6 summits with runs; a 7th summit's color would repeat the 1st's.
 const vec3 RUN_RGB[6] = { vec3(1.0f, 0.95f, 0.1f), vec3(0.25f, 1.0f, 0.3f), vec3(0.1f, 0.95f, 0.95f),
 						  vec3(1.0f, 1.0f, 1.0f), vec3(1.0f, 0.2f, 0.2f), vec3(0.6f, 0.4f, 1.0f) };	// Yellow, green, cyan, white, red, violet
-const float RUN_LINE_MM = 4.0f;		// About one cell wide (4.7 x 4.7 mm cells): thin, but readable from a step back
+// Run strips (Phase 5 Step 8), by grade: green, a saturated blue, and charcoal for black (dark enough to read as
+// black on lit sand, light enough not to vanish on shaded sand). Edge and fill opacity are kRunEdgeAlpha /
+// kRunFillAlpha (params.hpp); the width is kRunStripWidthMm.
+const vec3 GRADE_RGB[3] = { vec3(0.1f, 0.8f, 0.2f), vec3(0.1f, 0.35f, 1.0f), vec3(0.2f, 0.2f, 0.22f) };
 // Raw runs under the smoothed ones (on by default; X hides them): thinner and half see-through in the same color, so you can see how
 // far smoothing moved each run off its cells
 const float RAW_RUN_LINE_MM = 2.0f;
@@ -141,7 +149,7 @@ void paintDrainageLayer(vector<u8vec4> &image);
 void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
-void addRunLayer();
+void addRunStrips();
 void addRawRunLayer();
 void addNearMissLayer();
 void logGridSize();
@@ -435,6 +443,7 @@ void render() {
 	if (calibrating)	// Outline on the selected corner, so the camera image under it stays visible while lining up
 		overlay.addRing(Calibration::SCREEN_CORNERS[calibSelection], CALIB_MARKER_RADIUS_MM, CALIB_MARKER_COLOR);
 	if (resortActive) addResortView();
+	else if (!calibrating && viewmode != 0) addRunStrips();	// The normal view: the runs over the height map
 	if (showDebugMarkers) addDebugMarkers();	// After the Resort view, so the grid markers stay on top
 	overlay.draw();
 }
@@ -482,6 +491,10 @@ void rebuildAnalysis() {
 	const auto start = chrono::steady_clock::now();
 	terrainGrid.rebuild(terrain, calib.homography());
 	terrain.clearPendingChanges();	// The grid now holds every committed change: count only what moves after it
+	// The result on screen fades out: if a fade was still running, the one fading in becomes the old one and the
+	// fade restarts, and anything older is dropped (this assignment releases it)
+	fadingOut = resort;
+	fadeStart = glfwGetTime();
 	resort = buildResortAnalysis(terrainGrid, resort);	// New result swapped in whole; the old one goes to the hysteresis
 	logRebuild(why, chrono::duration<double, milli>(chrono::steady_clock::now() - start).count());
 }
@@ -500,7 +513,7 @@ void rebuildAnalysis() {
 //              merged: none
 //   Runs     3 kept of 12 traced (31.1 ms); 4787 of 20480 cells reach no base (23.4%)
 //              #1   6/6 starts reach a base
-//                     slot 0   441 mm long, fall line 83 mm, to base 1
+//                     slot 0  green 31 deg,  441 mm long (430 smoothed), fall line 83 mm, to base 1, climbs 0.8 mm
 //
 // The numbers to tune with:
 //  - Bases: each camp's relief against kCampMaxReliefMm (a camp at the limit means the low ground is barely flat
@@ -619,7 +632,8 @@ void logRebuild(const string &why, double totalMs) {
 			static const char *GRADE_NAME[3] = { "green", "blue", "black" };
 			out << indent << "       slot " << r.slot << "  " << left << setw(5) << GRADE_NAME[int(run.grade)] << right << " "
 				<< setw(2) << steepnessDeg(run.steepness) << " deg, " << setw(4) << r.lengthMm() << " mm long ("
-				<< sm.lengthMm() << " smoothed), fall line " << r.arcMm[r.leadInCells - 1] << " mm, to base " << r.baseId + 1;
+				<< sm.lengthMm() << " smoothed), fall line " << r.arcMm[r.leadInCells - 1] << " mm, to base " << r.baseId + 1
+				<< ", climbs " << setprecision(1) << maxClimbMm(sm.zMm) << setprecision(0) << " mm";	// Must stay <= kMaxClimbMm
 			if (sm.fellBack) out << "; smoothing climbed " << setprecision(1) << sm.smoothClimbMm << setprecision(0)
 								 << " mm, so it's the raw path";
 			out << '\n';
@@ -652,7 +666,7 @@ void addResortView() {
 	overlay.addImage();
 
 	if (showRawRuns) addRawRunLayer();	// Phase 5 debug, under the smoothed runs
-	addRunLayer();			// Phase 5. First of the markers, so the base and summit dots stay on top of the runs
+	addRunStrips();			// Phase 5, as in the normal view. First of the markers, so base and summit dots stay on top
 	addBaseCenterLayer();	// Phase 3
 	addSummitLayer();		// Phase 4
 	if (showNearMiss) addNearMissLayer();	// Phase 3 debug, last so nothing hides it
@@ -712,17 +726,33 @@ void addSummitLayer() {
 	}
 }
 
-// Runs (Phase 5, Steps 6-7): each finished run as a plain line through its evenly spaced points, in its
-// summit's color. One short strip per 2 mm step, plus a dot at each point so bends don't leave notches between
-// square strip ends. Step 8 replaces these lines with the graded strips.
-void addRunLayer() {
-	for (const Run &run : resort->runs) {
-		const vec4 color(RUN_RGB[run.summitIdx % 6], 1.0f);
-		const vector<vec2> &pts = run.pts;
-		for (size_t i = 0; i < pts.size(); i++) {
-			overlay.addDot(Calibration::mmToUV(pts[i]), 0.5f * RUN_LINE_MM, color);
-			if (i > 0) overlay.addStrip(Calibration::mmToUV(pts[i - 1]), Calibration::mmToUV(pts[i]), RUN_LINE_MM, color);
-		}
+// Every finished run as a graded strip: greens first, then blues, then blacks, so where runs overlap the steepest
+// sit on top. Shared by the normal view and the Resort view's run layer.
+// For kRunFadeSec after a rebuild, the old result's runs fade out (alpha x (1 - f)) while the new ones fade in
+// (alpha x f), f going 0 -> 1. A run that's in both results (sameRun: unchanged sand) is drawn once, at full
+// strength: two copies at (1 - f) and f don't blend back to full, so it would visibly dim mid-fade.
+void addRunStrips() {
+	if (!resort) return;
+	const float f = glm::clamp(float((glfwGetTime() - fadeStart) / kRunFadeSec), 0.0f, 1.0f);
+	if (f >= 1.0f) fadingOut.reset();	// Fade done: let the old result go
+	auto inResult = [](const Run &run, const ResortAnalysis *other) {
+		if (other)
+			for (const Run &o : other->runs)
+				if (sameRun(run, o)) return true;
+		return false;
+	};
+	auto draw = [](const Run &run, float strength) {
+		vector<vec2> uv;
+		for (const vec2 &p : run.pts) uv.push_back(Calibration::mmToUV(p));
+		const vec3 rgb = GRADE_RGB[int(run.grade)];
+		overlay.addRunStrip(uv, kRunStripWidthMm, vec4(rgb, kRunEdgeAlpha * strength), kRunFillAlpha * strength);
+	};
+	for (int g = 0; g < 3; g++) {
+		if (fadingOut)	// Old runs first, under the new ones of the same grade; unchanged ones are drawn from the new result
+			for (const Run &run : fadingOut->runs)
+				if (int(run.grade) == g && !inResult(run, resort.get())) draw(run, 1.0f - f);
+		for (const Run &run : resort->runs)
+			if (int(run.grade) == g) draw(run, inResult(run, fadingOut.get()) ? 1.0f : f);
 	}
 }
 

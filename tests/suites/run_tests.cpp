@@ -907,6 +907,17 @@ void testGradeRules() {
 	runs.clear();
 	gradeRuns(runs);
 	check(runs.empty(), "no runs: nothing to grade");
+
+	// sameRun (Step 9's cross-fade): drawn identically = same points and same grade
+	Run a = run(0, 0, 0.3f);
+	a.pts = { glm::vec2(0, 0), glm::vec2(2, 0), glm::vec2(4, 0) };
+	Run b = a;
+	check(sameRun(a, b), "sameRun: a copy of a run is the same run");
+	b.pts[1].y = 0.5f;
+	check(!sameRun(a, b), "sameRun: one point moved half a mm: not the same (it would be drawn differently)");
+	b = a;
+	b.grade = Grade::Blue;
+	check(!sameRun(a, b), "sameRun: same points, different grade: not the same (a different color)");
 }
 
 // Step 7 on a terrain: the table of finished runs, with steepness and grade
@@ -954,6 +965,10 @@ void testGrade(const string &name) {
 		same = again->runs[n].pts == runs[n].pts && again->runs[n].s == runs[n].s &&
 			   again->runs[n].steepness == runs[n].steepness && again->runs[n].grade == runs[n].grade;
 	check(same, "the same sand twice: identical runs, points, steepness and grades");
+	// What the cross-fade checks: each run of the rebuild counts as the same run, so nothing fades or dims
+	bool sameForFade = again->runs.size() == runs.size();
+	for (size_t n = 0; sameForFade && n < runs.size(); n++) sameForFade = sameRun(again->runs[n], runs[n]);
+	check(sameForFade, "the same sand twice: every run is sameRun, so the cross-fade draws them unchanged");
 
 	if (name == "steepgentle") {
 		// Summit 1 is the steep pile (taller, so listed first), summit 2 the gentle one

@@ -388,3 +388,7 @@ vector<Run> finishRuns(const vector<RawRun> &raw, const vector<int> &chosen, con
 	gradeRuns(runs);	// Grades only mean something together, so they're set once every run is in
 	return runs;
 }
+
+bool sameRun(const Run &a, const Run &b) {
+	return a.grade == b.grade && a.pts == b.pts;
+}

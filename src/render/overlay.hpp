@@ -25,6 +25,11 @@ public:
 	void addRing(glm::vec2 uv, float radiusMM, glm::vec4 color);	// Outline only: a thin line (fixed px) at the radius
 	void addStrip(glm::vec2 a, glm::vec2 b, float widthMM, glm::vec4 color);	// Soft long edges, square ends
 	void addSprite(glm::vec2 uv, glm::vec2 sizeMM, glm::vec4 color);			// Color tints the sprite texture
+	// A ski run: a strip widthMM wide along the polyline pts (screen uv), with a colored edge line on each side and a
+	// faint fill between them. color.a is the edges' opacity, fillAlpha the fill's. At each point the strip is offset
+	// half its width either way along the average of its two segments' perpendiculars, so bends don't pinch or gap.
+	// The edge lines are a fixed 2-3 mm wide whatever the strip's width (see overlay_f.glsl).
+	void addRunStrip(const std::vector<glm::vec2> &pts, float widthMM, glm::vec4 color, float fillAlpha);
 
 	// Upload the image layer: w x h straight-alpha RGBA pixels, row-major, row 0 at the BOTTOM of the
 	// projection (screen uv v = 0), so a terrain grid's per-cell colors (cell (0,0) bottom-left) go in as-is.
@@ -35,12 +40,13 @@ public:
 	void draw();	// Alpha-blends everything added since clear()
 
 private:
-	enum Kind { DOT = 0, STRIP = 1, SPRITE = 2, RING = 3 };	// Must match overlay_f.glsl
+	enum Kind { DOT = 0, STRIP = 1, SPRITE = 2, RING = 3, RUN = 4 };	// Must match overlay_f.glsl
 	struct Vert {
 		glm::vec2 pos;		// Screen uv
 		glm::vec2 local;	// -1..1 across the shape
 		glm::vec4 color;
 		float kind;
+		glm::vec2 param = glm::vec2(0.0f);	// Per-shape numbers the shader needs; only RUN uses them (fill alpha, half-width mm)
 	};
 
 	// Two triangles covering center +- halfX +- halfY (half-extents in screen uv)

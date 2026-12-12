@@ -215,4 +215,9 @@ void gradeRuns(std::vector<Run> &runs);
 std::vector<Run> finishRuns(const std::vector<RawRun> &raw, const std::vector<int> &chosen,
 							const std::vector<SmoothRun> &smooth);
 
+// True if runs a and b would be drawn identically: the same points and the same grade. A rebuild of unchanged sand
+// gives the same runs, and the cross-fade (Step 9) draws a run that's in both the old and new results once, at full
+// strength, instead of fading one copy out over another fading in.
+bool sameRun(const Run &a, const Run &b);
+
 #endif
