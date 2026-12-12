@@ -83,6 +83,9 @@ const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to no base (to a ca
 const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
 const float REGION_ALPHA = 0.75f;	// Cells in a base's camp disk
 const float BASE_DOT_MM = 9.0f, BASE_RIM_MM = 12.0f;
+// Base camps in the normal view: a soft disk the camp's size, lighter than the Resort view's cell disk (REGION_ALPHA), so
+// the height map's colors still show through it
+const float BASE_DISK_ALPHA = 0.55f;
 const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
 // Summit marker: a filled dot with a white rim (bigger than a base's), inside a ring of the same hue. The ring
 // makes it a different shape from a base's dot, readable from a few feet away; the overlay's ring line is thin
@@ -158,6 +161,7 @@ void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
 float runFade();
+void addBaseMarkers();
 void addRunStrips();
 void updateSkiers();
 void addRawRunLayer();
@@ -458,7 +462,10 @@ void render() {
 	// The runs show in the normal view (over the height map) and in the Resort view; not in calibration or the camera view
 	const bool runsShown = resortActive || (!calibrating && viewmode != 0);
 	if (resortActive) addResortView();
-	else if (runsShown) addRunStrips();
+	else if (runsShown) {	// The normal view: the bases, then the runs coming down into them (then the skiers, below)
+		addBaseMarkers();
+		addRunStrips();
+	}
 	if (showDebugMarkers) addDebugMarkers();	// After the Resort view, so the grid markers stay on top
 	overlay.draw();
 	if (runsShown) skierRenderer.draw(skiers);	// Wherever the runs are, after them: on top of the strips
@@ -767,6 +774,32 @@ void addSummitLayer() {
 // the first rebuild). One clock for the strips and the skiers, so a skier fades exactly as its run's strip does.
 float runFade() {
 	return glm::clamp(float((glfwGetTime() - fadeStart) / kRunFadeSec), 0.0f, 1.0f);
+}
+
+// The bases in the normal view, over the height map: each camp as a soft disk in its base's hue, with the white-rimmed
+// dot at its center, as in the Resort view. Drawn before the runs, so the runs come down into the camp over it.
+// Cross-faded with the runs on a rebuild: a base that moved fades out while the new one fades in; one that stayed (the
+// same center cell) is drawn once at full strength, so unchanged rebuilds don't blink.
+void addBaseMarkers() {
+	if (!resort) return;
+	const float f = runFade();
+	auto inResult = [](const Base &base, const ResortAnalysis *other) {
+		if (other)
+			for (const Base &o : other->bases)
+				if (o.centerIdx == base.centerIdx) return true;
+		return false;
+	};
+	auto draw = [](const Base &base, int k, float strength) {
+		const vec2 uv = Calibration::mmToUV(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(base.centerIdx)));
+		overlay.addDot(uv, 0.5f * kCampDiameterMm, vec4(BASE_RGB[k], BASE_DISK_ALPHA * strength));
+		overlay.addDot(uv, BASE_RIM_MM, vec4(1.0f, 1.0f, 1.0f, strength));
+		overlay.addDot(uv, BASE_DOT_MM, vec4(BASE_RGB[k], strength));
+	};
+	if (fadingOut)	// Old bases first, under the new ones
+		for (int k = 0; k < (int)fadingOut->bases.size(); k++)
+			if (!inResult(fadingOut->bases[k], resort.get())) draw(fadingOut->bases[k], k, 1.0f - f);
+	for (int k = 0; k < (int)resort->bases.size(); k++)
+		draw(resort->bases[k], k, inResult(resort->bases[k], fadingOut.get()) ? 1.0f : f);
 }
 
 // Every finished run as a graded strip: greens first, then blues, then blacks, so where runs overlap the steepest
