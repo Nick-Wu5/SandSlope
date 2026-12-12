@@ -549,7 +549,7 @@ void rebuildAnalysis() {
 //   Why      terrain version 30 -> 33 (each step: 400+ Kinect pixels moved 5+ mm)
 //   Grid     94.6 to 236.4 mm, mean 152.8 mm; highest cell (107, 47)
 //   Bases    1 base
-//              camp 1  (83, 436) mm, -22 mm vs base sand, relief 8 mm      4725 cm³ drains to it   near miss (N rings it): 29% of the best camp (a base needs 40%)
+//              camp 1  (83, 436) mm, -22 mm vs base sand, relief 8 mm      4725 cm³ drains to it   near miss (N rings it): 29% of the best camp (a base needs 30%)
 //              camp 2  (413, 473) mm, -9 mm vs base sand, relief 12 mm    16033 cm³ drains to it   base 1
 //   Summits  2 (1.7 ms)
 //              #1   at (508, 224) mm      +116 mm above base sand   relief 90 mm

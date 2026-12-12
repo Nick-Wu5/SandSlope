@@ -18,11 +18,11 @@ constexpr float kCampDiameterMm = 80.0f;	// A camp is a disk this wide (221 cell
 constexpr float kCampMaxReliefMm = 15.0f;
 // Two camps' centers at least this far apart: far enough that two camps read as two places, not one big one
 constexpr float kCampSeparationMm = 250.0f;
-// A camp becomes a base once the sand draining to it reaches 40% of the best camp's (the best camp always does)
+// A camp becomes a base once the sand draining to it reaches 30% of the best camp's (the best camp always does)
 constexpr float kBaseOnRatio = 0.30f;
 
 // Fixed: named so the code reads clearly, not meant for tuning.
-// A base stays until its camp's share falls below 25% of the best camp's. Only needs to sit comfortably below
+// A base stays until its camp's share falls below 15% of the best camp's. Only needs to sit comfortably below
 // kBaseOnRatio, so a share hovering near one threshold can't flip the base on and off.
 constexpr float kBaseOffRatio = 0.15f;
 // A camp this close (mm) to one of last rebuild's bases counts as "the same base", for the on / off hysteresis
@@ -89,13 +89,13 @@ constexpr float kSameFaceJoinMm = 80.0f;
 // is about what reads clearly on a sandbox from across the room.
 constexpr int kMaxRunsPerSummit = 3;
 constexpr int kMaxRunsTotal = 6;
-// Width of a run's drawn strip, mm (6 cm: reads as a ski run from across the room). Also what "overlapping" means
+// Width of a run's drawn strip, mm (4 cm: reads as a ski run from across the room). Also what "overlapping" means
 // when choosing runs: two strips overlap wherever their center lines are closer than this.
 constexpr float kRunStripWidthMm = 40.0f;
 // Two runs are redundant if more than this share of one lies within kRunStripWidthMm of the other: their strips
 // would be painted over each other for most of the way, and read as one run. Runs from different faces still meet
-// near the base they share: with 60 mm strips the kept runs on the test terrains overlap 25-45% (cliffcone 45%),
-// so this can't go much lower without dropping runs that only merge at the bottom.
+// near the base they share: with 40 mm strips the kept runs on the test terrains overlap up to 68% (ridge 68%,
+// piles20 58%, cliffcone 37%), so this can't go much lower without dropping runs that only merge at the bottom.
 constexpr float kMaxRunOverlap = 0.75f;
 // Smoothing (Step 6). A raw run zigzags from cell to cell in 45-degree steps; these turn it into a smooth curve.
 // Keep every 4th cell before smoothing (always the first and last): about 19 mm between control points, so the

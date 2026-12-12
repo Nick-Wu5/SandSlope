@@ -356,7 +356,7 @@ static void testSpawnCone() {
 	printf("  average skiers 20-40 s: %.1f, 40-60 s: %.1f; fewest after 10 s: %d\n", mean(20, 40), mean(40, 60), fewest);
 	check(fabs(mean(20, 40) - mean(40, 60)) < 1.5f && fewest >= 1, "the count settles: steady from 20 s on, never empty");
 
-	// Spawn timing: every wait between spawns on a run is kSpawnIntervalSec +-40% (2.4 to 5.6 s), and they vary
+	// Spawn timing: every wait between spawns on a run is kSpawnIntervalSec +-40% (3 to 7 s), and they vary
 	float shortest = 1e9f, longest = 0.0f;
 	for (const vector<float> &times : sim.spawnTimes) {
 		printf("  spawn waits on one run (s):");

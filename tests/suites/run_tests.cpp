@@ -632,7 +632,8 @@ void testChoose(const string &name) {
 		check(chosenSlots.size() == 2 && chosenSlots[0].size() == 3 && chosenSlots[1].size() == 3,
 			  name + ": each pile keeps 3, 6 in total");
 	// piles20's smaller pile sits in the taller one's shadow: its runs fall into a north group and a south group whose
-	// strips would overlap, so with 60 mm strips it keeps only 2 (the handoff expected 3 + 3, with narrower strips)
+	// strips overlap the taller pile's runs. With 40 mm strips it keeps 3 (slots 0, 4, 5); wider strips (60 mm) left it
+	// only 2, so the check asks for at least 2
 	if (name == "piles20")
 		check(chosenSlots.size() == 2 && chosenSlots[0].size() == 3 && chosenSlots[1].size() >= 2,
 			  name + ": the taller pile keeps 3, the shorter at least 2 (one north, one south)");
