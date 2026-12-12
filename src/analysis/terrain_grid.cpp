@@ -1,5 +1,4 @@
 #include "analysis/terrain_grid.hpp"
-#include <iostream>
 
 using namespace std;
 using namespace glm;
@@ -45,7 +44,9 @@ void TerrainGrid::rebuild(const Terrain &terrain, const mat3 &screenToKinect) {
 		sum += grid[k];
 	}
 	peak = ivec2(highest % GRID_W, highest / GRID_W);
-	logStats(grid[lowest], grid[highest], float(sum / (GRID_W * GRID_H)));
+	lowMm = grid[lowest];
+	highMm = grid[highest];
+	avgMm = float(sum / (GRID_W * GRID_H));
 }
 
 void TerrainGrid::sampleCells(const Terrain &terrain, const mat3 &screenToKinect, vector<float> &sampled) const {
@@ -73,9 +74,4 @@ void TerrainGrid::blur121(const vector<float> &sampled) {
 	for (int j = 0; j < GRID_H; j++)
 		for (int i = 0; i < GRID_W; i++)
 			grid[idx(i, j)] = 0.25f * blurredX[idx(i, j - 1)] + 0.5f * blurredX[idx(i, j)] + 0.25f * blurredX[idx(i, j + 1)];
-}
-
-void TerrainGrid::logStats(float minMM, float maxMM, float meanMM) const {
-	cerr << "Terrain grid rebuilt (terrain version " << builtFrom << "): min " << minMM << " max " << maxMM
-		 << " mean " << meanMM << " mm, highest cell (" << peak.x << ", " << peak.y << ")" << endl;
 }

@@ -63,6 +63,7 @@ the command applies to.
 | `choose <name>` | Phase 5: which runs are kept and why (same face, overlap, cap), with a map of the kept runs. |
 | `choose rules` | Phase 5: the choosing rules on hand-made runs. |
 | `gridfile` | Saving and reading back a grid file. |
+| `change [<before> <after>]` | When the analysis rebuilds: noise, fingerprints and a dig. With two saved grids, how far the sand moved between them and whether that rebuilds. |
 | `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors and the border ring, the slope measure. |
 | `labels`, `paths` | Orientation checks for the map printers. |
 
@@ -108,7 +109,7 @@ about 4.7 mm square, so cell (100, 50) is about (473, 236) mm from the bottom-le
 In the app:
 
 1. Build the sand and step away. The analysis only rebuilds once the sand has been still for a moment; the log
-   prints a `Resort analysis (terrain version N, ...)` line when it does.
+   prints a `── Rebuild: terrain version N` block when it does.
 2. Press **R** to see the bases, summits and runs on the sand, and check the log lines that came with it.
 3. If something looks wrong, press **Shift+G**. The log prints where the grid was saved and the command to replay it:
 

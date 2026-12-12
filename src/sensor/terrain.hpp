@@ -30,8 +30,10 @@ constexpr double FILTER_CALM_SEC          = 1.5;		// Calm once activity has stay
 constexpr float  FILTER_VERSION_MIN_CHANGE_MM = 5.0f;	// A commit counts as a real change only if it moves at least this far:
 														// depth-step flips and warm-up drift commit thousands of pixels at
 														// once, but each by only ~1.5-2 mm
-constexpr int    FILTER_VERSION_MIN_PIXELS = 100;		// Real-change commits, summed across frames, that bump the version (~3 cm^2).
-														// Idle sand still adds a few per minute, so expect a rare spurious bump
+constexpr int    FILTER_VERSION_MIN_PIXELS = 400;		// Real-change commits, summed across frames, that bump the version
+														// (~11 cm^2: the calibrated area is ~2.8 mm^2 per Kinect pixel);
+														// the sum restarts at each analysis rebuild (clearPendingChanges).
+														// Idle sand adds ~6 per minute (measured), so about one spurious bump an hour
 
 // Height map of the sand, built from Kinect depth frames.
 // Heights are millimeters above the sandbox floor.
@@ -66,6 +68,9 @@ public:
 	// FILTER_VERSION_MIN_CHANGE_MM (summed across frames). Compare it for equality only: a dig bumps it many
 	// times while hands are still moving, so rerun analysis when isCalm() and version() differs from the last run
 	int version() const { return ver; }
+	// Forget the change commits that haven't bumped the version yet. Call when the analysis is rebuilt: it already
+	// sees those changes, so only what changes after it should count toward the next bump
+	void clearPendingChanges() { pendingChangeCount = 0; }
 	// Region pixels showing activity in the latest frame (above-band samples + stable-window pixels with high variance)
 	int activity() const { return activeCount; }
 	// Activity above this many pixels means the box is active (FILTER_ACTIVITY_FRACTION of the region)
@@ -97,6 +102,7 @@ private:
 
 	int ver = 0;
 	int pendingChangeCount = 0;		// Region commits of at least FILTER_VERSION_MIN_CHANGE_MM since the last version bump
+									// or clearPendingChanges
 	int activeCount = 0;
 	int framesSeen = 0;				// Frames received; the box counts as active until the window has filled once
 	double lastActiveSec = 0.0;

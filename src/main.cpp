@@ -132,7 +132,7 @@ void addBaseOutletLayer();
 void addSummitLayer();
 void addRunLayer();
 void logGridSize();
-void logResort(double buildMs);
+void logRebuild(const string &why, double totalMs);
 void saveGrid();
 
 int main() {
@@ -216,14 +216,6 @@ int main() {
 		} catch (const exception& e) {
 			cerr << "Fatal error: " << e.what() << endl;
 			glfwSetWindowShouldClose(window, GLFW_TRUE);
-		}
-
-		{ // DEBUG-TEMP: report frames received per stream once per second
-			static double last = glfwGetTime();
-			if (kinect && glfwGetTime() - last >= 1.0) {
-				last = glfwGetTime();
-				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount() << endl;
-			}
 		}
 
 		glfwSwapBuffers(window);	// Show the frame just drawn
@@ -460,109 +452,132 @@ void updateTerrain() {
 
 void rebuildAnalysis() {
 	// The one place the terrain grid and the resort analysis are rebuilt, always together, so the
-	// analysis describes exactly the grid it was built from
+	// analysis describes exactly the grid it was built from.
+	// Why, for the log (read before the rebuild overwrites the grid's version)
+	const string why = terrainGrid.empty() ? "first grid"
+		: terrainGrid.builtVersion() < 0 ? "calibration changed"
+		: "terrain version " + to_string(terrainGrid.builtVersion()) + " -> " + to_string(terrain.version()) + " (each step: "
+		  + to_string(FILTER_VERSION_MIN_PIXELS) + "+ Kinect pixels moved " + to_string((int)FILTER_VERSION_MIN_CHANGE_MM) + "+ mm)";
+	const auto start = chrono::steady_clock::now();
 	terrainGrid.rebuild(terrain, calib.homography());
-	auto start = chrono::steady_clock::now();
+	terrain.clearPendingChanges();	// The grid now holds every committed change: count only what moves after it
 	resort = buildResortAnalysis(terrainGrid, resort);	// New result swapped in whole; the old one goes to the hysteresis
-	logResort(chrono::duration<double, milli>(chrono::steady_clock::now() - start).count());
+	logRebuild(why, chrono::duration<double, milli>(chrono::steady_clock::now() - start).count());
 }
 
-void logResort(double buildMs) {
-	// e.g. "Resort analysis (terrain version 12, 3.1 ms): candidates 1197 cm^3 at (99,0), 1165 cm^3 at (61,127);
-	//       base 2 ratio 0.97 -> 2 base(s); regions 231/254 cells, 198/254 cells"
+// The rebuild log: one block, a label column on the left and one fact per line, e.g.
+//
+//   ── Rebuild: terrain version 33 (81.4 ms) ──────────────────────────────────────────────
+//   Why      terrain version 30 -> 33 (each step: 400+ Kinect pixels moved 5+ mm)
+//   Grid     94.6 to 236.4 mm, mean 152.8 mm; highest cell (107, 47)
+//   Bases    1 base
+//              outlet 1    8170 cm³ at cell (133, 127)       base 1, region 1 of 265 cells in reach
+//              outlet 2    2237 cm³ at cell (0, 102)         not a base: 27% of outlet 1 (base 2 needs 40%)
+//   Summits  2 (1.7 ms)
+//              #1   at (508, 224) mm      +116 mm above base sand   relief 90 mm
+//              not summits: 20 low relief, closest 49 mm at (272, 125), 48 mm at (2, 2), 47 mm at (650, 2)
+//              merged: none
+//   Runs     3 kept of 12 traced (31.1 ms); 4787 of 20480 cells reach no base (23.4%)
+//              #1   6/6 starts reach a base
+//                     slot 0   441 mm long, fall line 83 mm, to base 1
+//
+// The numbers to tune with:
+//  - Bases: the region's share of the cells in reach (kBaseRadiusMm): well under 100% on flat ground means the
+//    slope test or the drainage window is cutting it short. Outlet 2's percentage against kBase2OnRatio.
+//  - Summits: relief is what kSummitMinReliefMm is compared against; the closest low-relief rejections are the
+//    near misses (only 3, since most rejections are ~1 mm noise bumps); merged lists every candidate the merge
+//    removed and how far it was from the summit that absorbed it (the nearest), against kSummitMergeRadiusMm.
+//  - Runs: few starts reaching a base, or many cells reaching none, on a pile means kMaxRunSlopeDeg is too strict
+//    for real sand (or kMaxClimbMm too tight for its noise); a fall line under 80 mm stopped on a local dip
+//    before kLeadInMm; a run much longer than the straight line to its base wandered to avoid steepness.
+void logRebuild(const string &why, double totalMs) {
+	ostringstream out;		// Own stream, so the number formatting doesn't stick to cerr
+	out << fixed << setprecision(0);
+	const string indent = "           ";	// Under the label column
+	auto label = [&](const char *name) { out << left << setw(9) << name << right; };
+	auto mmOf = [](int idx) { return TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)); };
+	auto mmPoint = [](vec2 p) { ostringstream s; s << fixed << setprecision(0) << "(" << p.x << ", " << p.y << ")"; return s.str(); };
+	auto rule = [](int n) { string r; for (int k = 0; k < n; k++) r += "─"; return r; };	// "─" is 3 bytes: no string(n, c)
+	auto cellPoint = [](ivec2 c) { return "(" + to_string(c.x) + ", " + to_string(c.y) + ")"; };
+
+	ostringstream head;
+	head << fixed << setprecision(1) << "Rebuild: terrain version " << resort->version << " (" << totalMs << " ms) ";
+	out << '\n' << rule(2) << ' ' << head.str() << rule(std::max(3, 85 - (int)head.str().size())) << '\n';
+
+	label("Why");
+	out << why << '\n';
+
+	label("Grid");
+	const ivec2 peak = terrainGrid.highestCell();
+	out << setprecision(1) << terrainGrid.lowestMm() << " to " << terrainGrid.highestMm() << " mm, mean "
+		<< terrainGrid.meanMm() << " mm; highest cell " << cellPoint(peak) << setprecision(0) << '\n';
+
+	// Bases: both outlet candidates; bases[k] came from candidates[k]
 	const vector<OutletCandidate> &cand = resort->debug.candidates;
-	ostringstream line;		// Own stream, so the number formatting doesn't stick to cerr
-	line << fixed << setprecision(1) << "Resort analysis (terrain version " << resort->version << ", "
-		 << buildMs << " ms): candidates";
-	for (const OutletCandidate &c : cand) {
-		ivec2 o = TerrainGrid::cellOf(c.outletIdx);
-		line << setprecision(0) << " " << c.scoreCm3 << " cm^3 at (" << o.x << "," << o.y << ")";
+	label("Bases");
+	out << resort->bases.size() << (resort->bases.size() == 1 ? " base" : " bases") << '\n';
+	for (size_t k = 0; k < cand.size(); k++) {
+		const OutletCandidate &c = cand[k];
+		ostringstream where;
+		where << fixed << setprecision(0) << setw(6) << c.scoreCm3 << " cm³ at cell " << cellPoint(TerrainGrid::cellOf(c.outletIdx));
+		out << indent << "outlet " << k + 1 << "  " << left << setw(36) << where.str() << right;
+		if (k < resort->bases.size()) {
+			// Region fill: cells in the region / cells in the box within kBaseRadiusMm of the outlet
+			const Base &b = resort->bases[k];
+			const vec2 outletMM = mmOf(b.outletIdx);
+			int inReach = 0;
+			for (int idx = 0; idx < GRID_W * GRID_H; idx++)
+				if (distance(mmOf(idx), outletMM) <= kBaseRadiusMm) inReach++;
+			out << "base " << k + 1 << ", region " << b.cells.size() << " of " << inReach << " cells in reach";
+		} else if (resort->bases.empty()) {
+			out << "not a base: best outlet under " << kMinBaseScoreCm3 << " cm³";
+		} else {
+			const float ratio = cand[0].scoreCm3 > 0.0f ? c.scoreCm3 / cand[0].scoreCm3 : 0.0f;
+			out << "not a base: " << 100.0f * ratio << "% of outlet 1 (base 2 needs " << 100.0f * kBase2OnRatio << "%)";
+		}
+		out << '\n';
 	}
-	line << setprecision(2) << "; base 2 ratio " << (cand[0].scoreCm3 > 0.0f ? cand[1].scoreCm3 / cand[0].scoreCm3 : 0.0f)
-		 << " -> " << resort->bases.size() << " base(s)";
-	if (resort->bases.empty()) line << setprecision(0) << " (best is under " << kMinBaseScoreCm3 << " cm^3)";
 
-	// Region fill, for tuning kBaseRadiusMm: cells in the region / cells in the box within the radius.
-	// Well under 100% on flat ground means the slope test or the drainage window is cutting it short.
-	for (int k = 0; k < (int)resort->bases.size(); k++) {
-		const Base &b = resort->bases[k];
-		const vec2 outletMM = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.outletIdx));
-		int inReach = 0;
-		for (int idx = 0; idx < GRID_W * GRID_H; idx++)
-			if (distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)), outletMM) <= kBaseRadiusMm) inReach++;
-		line << (k == 0 ? "; regions " : ", ") << b.cells.size() << "/" << inReach << " cells";
-	}
-	cerr << line.str() << endl;
-
-	// Summits on a line of their own, e.g.
-	// "Summits (Phase 4, 3.4 ms): 2 -- #1 at (276, 304) mm, +108 mm above base sand, relief 108 mm;
-	//  #2 at (480, 304) mm, +93 mm, relief 94 mm; not summits: 68 low relief, 0 merged"
-	// Heights are above base sand (TERRAIN_BASE_MM), like the tests print them; relief is what the threshold
-	// (kSummitMinReliefMm) is compared against, so it's the number to watch when tuning.
-	ostringstream sline;
-	sline << fixed << setprecision(1) << "Summits (Phase 4, " << resort->debug.summitsMs << " ms): "
-		  << resort->summits.size() << setprecision(0);
+	// Summits, then what almost became one (log only; the Resort view draws final summits only)
+	label("Summits");
+	out << resort->summits.size() << setprecision(1) << " (" << resort->debug.summitsMs << " ms)" << setprecision(0) << '\n';
 	for (size_t k = 0; k < resort->summits.size(); k++) {
 		const Summit &s = resort->summits[k];
-		sline << (k == 0 ? " -- " : "; ") << "#" << k + 1 << " at (" << s.xMm << ", " << s.yMm << ") mm, "
-			  << showpos << s.heightMm - TERRAIN_BASE_MM << noshowpos << " mm above base sand, relief " << s.reliefMm << " mm";
+		ostringstream height;
+		height << fixed << setprecision(0) << showpos << s.heightMm - TERRAIN_BASE_MM << " mm";
+		out << indent << "#" << left << setw(3) << k + 1 << " at " << setw(16) << mmPoint(vec2(s.xMm, s.yMm)) + " mm"
+			<< right << setw(7) << height.str() << " above base sand   relief " << s.reliefMm << " mm\n";
 	}
-	sline << "; not summits: " << resort->debug.summits.lowRelief.size() << " low relief, "
-		  << resort->debug.summits.merged.size() << " merged";
-	cerr << sline.str() << endl;
-
-	// For tuning: what ALMOST became a summit (log only; the Resort view draws final summits only), e.g.
-	// "  near misses: relief 62 mm at (412, 288); relief 41 mm at (130, 505); merged: (480, 304) -> 99 mm from #1"
-	//  - near misses: the 3 low-relief rejections with the most relief, the numbers to compare against
-	//    kSummitMinReliefMm. Only 3, because most rejections are ~1 mm noise bumps on flat sand.
-	//  - merged: every qualifying candidate the merge removed, and how far it was from the summit that absorbed
-	//    it (the nearest one), the number to compare against kSummitMergeRadiusMm.
-	auto mmOf = [](int idx) { return TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)); };
 	vector<SummitCandidate> near = resort->debug.summits.lowRelief;
 	sort(near.begin(), near.end(), [](const SummitCandidate &a, const SummitCandidate &b) {
 		return a.reliefMm != b.reliefMm ? a.reliefMm > b.reliefMm : a.idx < b.idx;	// Most relief first; fixed order on ties
 	});
-	near.resize(std::min<size_t>(near.size(), 3));
-
-	ostringstream nline;
-	nline << fixed << setprecision(0) << "  near misses:";
-	if (near.empty()) nline << " none";
-	for (size_t k = 0; k < near.size(); k++) {
-		const vec2 p = mmOf(near[k].idx);
-		nline << (k == 0 ? " " : "; ") << "relief " << near[k].reliefMm << " mm at (" << p.x << ", " << p.y << ")";
-	}
-	nline << "; merged:";
-	if (resort->debug.summits.merged.empty()) nline << " none";
-	for (size_t k = 0; k < resort->debug.summits.merged.size(); k++) {
-		const SummitCandidate &m = resort->debug.summits.merged[k];
+	out << indent << "not summits: " << near.size() << " low relief";
+	for (size_t k = 0; k < std::min<size_t>(near.size(), 3); k++)
+		out << (k == 0 ? ", closest " : ", ") << near[k].reliefMm << " mm at " << mmPoint(mmOf(near[k].idx));
+	out << '\n' << indent << "merged: ";
+	const auto &merged = resort->debug.summits.merged;
+	if (merged.empty()) out << "none";
+	for (size_t k = 0; k < merged.size(); k++) {
 		size_t by = 0;	// The absorbing summit: the nearest one (always within the merge radius)
 		for (size_t s = 1; s < resort->summits.size(); s++)
-			if (distance(mmOf(m.idx), mmOf(resort->summits[s].idx)) < distance(mmOf(m.idx), mmOf(resort->summits[by].idx)))
+			if (distance(mmOf(merged[k].idx), mmOf(resort->summits[s].idx)) < distance(mmOf(merged[k].idx), mmOf(resort->summits[by].idx)))
 				by = s;
-		const vec2 p = mmOf(m.idx);
-		nline << (k == 0 ? " " : "; ") << "(" << p.x << ", " << p.y << ") -> "
-			  << distance(p, mmOf(resort->summits[by].idx)) << " mm from #" << by + 1;
+		out << (k == 0 ? "" : "; ") << mmPoint(mmOf(merged[k].idx)) << " into #" << by + 1 << ", "
+			<< distance(mmOf(merged[k].idx), mmOf(resort->summits[by].idx)) << " mm away";
 	}
-	cerr << nline.str() << endl;
+	out << '\n';
 
-	// Runs: a total line, then one per summit, e.g.
-	// "Runs (Phase 5, 2.6 ms): 5 kept of 11 traced; 96 of 20480 cells unreached (0.5%)"
-	// "  #1: 6/6 starts reach a base; kept slots 0, 2, 4 -- 0: 412 mm (fall line 80) to base 1; 2: ..."
-	// Numbers to tune with:
-	//  - starts that reach a base, and unreached cells: low counts on a pile mean kMaxRunSlopeDeg is too strict
-	//    for real sand (or kMaxClimbMm too tight for its noise)
-	//  - fall line under 80 mm: it stopped on a local dip (noise, or a cliff step) before kLeadInMm
-	//  - a run much longer than the straight line to its base: it wandered to avoid steepness (kSteepPenalty)
+	// Runs: the totals, then each summit's starts and kept runs
 	const auto &rawRuns = resort->debug.rawRuns;
 	const auto &chosen = resort->debug.chosenRuns;
 	const int unreached = countUnreached(resort->debug.runSearch);
-	ostringstream rline;
-	rline << fixed << setprecision(1) << "Runs (Phase 5, " << resort->debug.runsMs << " ms): " << chosen.size()
-		  << " kept of " << rawRuns.size() << " traced; " << unreached << " of " << GRID_W * GRID_H
-		  << " cells unreached (" << 100.0f * unreached / (GRID_W * GRID_H) << "%)";
-	if (resort->bases.empty()) rline << " -- no bases, so no runs";
-	cerr << rline.str() << endl;
-
+	label("Runs");
+	out << chosen.size() << " kept of " << rawRuns.size() << " traced" << setprecision(1) << " (" << resort->debug.runsMs
+		<< " ms); " << unreached << " of " << GRID_W * GRID_H << " cells reach no base ("
+		<< 100.0f * unreached / (GRID_W * GRID_H) << "%)" << setprecision(0);
+	if (resort->bases.empty()) out << "; no bases, so no runs";
+	out << '\n';
 	int keptBefore = 0;		// Runs kept from taller summits: tells "cap reached" apart from "all overlapped"
 	for (int si = 0; si < (int)resort->summits.size(); si++) {
 		int reached = 0;
@@ -570,21 +585,20 @@ void logResort(double buildMs) {
 		vector<int> mine;	// This summit's kept runs (indices into rawRuns), in slot order
 		for (int k : chosen) if (rawRuns[k].summitIdx == si) mine.push_back(k);
 
-		ostringstream sl;
-		sl << fixed << setprecision(0) << "  #" << si + 1 << ": " << reached << "/" << kStartSlots
-		   << " starts reach a base; kept ";
+		out << indent << "#" << left << setw(3) << si + 1 << right << " " << reached << "/" << kStartSlots
+			<< " starts reach a base";
 		if (mine.empty())
-			sl << "none (" << (keptBefore >= kMaxRunsTotal ? "cap reached" : reached == 0 ? "no start reaches a base"
-							   : "every run overlaps one already kept") << ")";
-		for (size_t k = 0; k < mine.size(); k++) sl << (k == 0 ? "slots " : ", ") << rawRuns[mine[k]].slot;
-		for (size_t k = 0; k < mine.size(); k++) {
-			const RawRun &r = rawRuns[mine[k]];
-			sl << (k == 0 ? " -- " : "; ") << r.slot << ": " << r.lengthMm() << " mm (fall line "
-			   << r.arcMm[r.leadInCells - 1] << ") to base " << r.baseId + 1;
+			out << "; none kept (" << (keptBefore >= kMaxRunsTotal ? "cap reached" : reached == 0 ? "no start reaches a base"
+									  : "every run overlaps one already kept") << ")";
+		out << '\n';
+		for (int k : mine) {
+			const RawRun &r = rawRuns[k];
+			out << indent << "       slot " << r.slot << "  " << setw(4) << r.lengthMm() << " mm long, fall line "
+				<< r.arcMm[r.leadInCells - 1] << " mm, to base " << r.baseId + 1 << '\n';
 		}
-		cerr << sl.str() << endl;
 		keptBefore += (int)mine.size();
 	}
+	cerr << out.str() << flush;
 }
 
 // ---- Resort view (R) ---------------------------------------------------------------------------

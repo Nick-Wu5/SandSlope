@@ -43,15 +43,18 @@ public:
 	float at(int i, int j) const { return grid[j * GRID_W + i]; }
 	const std::vector<float> &heights() const { return grid; }	// All heights, row-major (see cellIndex)
 	glm::ivec2 highestCell() const { return peak; }	// Cell with the greatest height (found at rebuild)
+	float lowestMm() const { return lowMm; }		// Height range and mean of the grid (found at rebuild)
+	float highestMm() const { return highMm; }
+	float meanMm() const { return avgMm; }
 
 private:
 	void sampleCells(const Terrain &terrain, const glm::mat3 &screenToKinect, std::vector<float> &sampled) const;
 	void blur121(const std::vector<float> &sampled);	// sampled -> grid
-	void logStats(float minMM, float maxMM, float meanMM) const;	// Print only; rebuild computes the stats
 
 	std::vector<float> grid;
 	int builtFrom = -1;
 	glm::ivec2 peak = glm::ivec2(0);
+	float lowMm = 0.0f, highMm = 0.0f, avgMm = 0.0f;
 };
 
 #endif
