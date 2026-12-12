@@ -40,7 +40,7 @@ constexpr float kFloodToleranceMm = 2.0f;
 // ---- Summits (Phase 4) ------------------------------------------------------------------------
 
 // Tunable: the knobs to adjust against real sand.
-constexpr float kSummitMinReliefMm   = 70.0f;	// A summit must stand this far above the lowest cell around it
+constexpr float kSummitMinReliefMm   = 60.0f;	// A summit must stand this far above the lowest cell around it
 // Two summits closer than this merge into the higher one. Raised from 120 before Phase 5, because each summit gets
 // its own runs: at 120, a lump on a pile's flank (the shoulder test, 140 mm out) became a summit with runs starting
 // halfway down the mountain, and a ridge crest split into 4 noise-placed summits. Kept under 200 so two piles 20 cm
@@ -53,7 +53,7 @@ constexpr float kSummitMergeRadiusMm = 180.0f;
 constexpr float kSummitPeakRadiusMm = 40.0f;
 // How far around a candidate to look for the low ground it must rise above. Structural: this distance
 // defines what "relief" means, so changing it changes the meaning of the relief threshold too.
-constexpr float kSummitReliefRadiusMm = 150.0f;
+constexpr float kSummitReliefRadiusMm = 200.0f;
 
 // ---- Runs (Phase 5) ---------------------------------------------------------------------------
 
