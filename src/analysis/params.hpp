@@ -11,6 +11,11 @@
 constexpr float kMinBaseScoreCm3 = 200.0f;	// Best outlet scores below this: no resort (the sand is flat)
 constexpr float kBase2OnRatio    = 0.40f;	// Base 2 appears once its score reaches 40% of base 1's
 constexpr float kBaseRadiusMm    = 60.0f;	// A base region reaches at most this far from its outlet
+// Within this distance of the box edge, a base region ignores kBaseMaxSlopeDeg. Real sand rises toward the walls
+// (saved grids: ~7 mm over the last 20-25 mm, about 17 degrees), so the outlet sits on a steep lip and the gentle
+// ground behind it was cut off: regions of 1-22 cells. 25 mm clears the lip on every saved grid (125-228 cells);
+// 50 mm gave the same regions but switches the slope test off for nearly all of a 60 mm region.
+constexpr float kBaseEdgeSlackMm = 25.0f;
 
 // Fixed: named so the code reads clearly, not meant for tuning.
 // Perimeter window half-width in ring cells: 16 cells ~ 75 mm each side, ~15 cm of border in all.

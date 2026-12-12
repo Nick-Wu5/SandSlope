@@ -90,7 +90,7 @@ static bool runCommand(const vector<string> &args) {
 		const string which = argv(2);
 		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
-			for (const char *name : { "flat", "cone", "ridge", "crater" }) testRegion(name, withPrint);
+			for (const char *name : { "flat", "cone", "ridge", "crater", "lipcone" }) testRegion(name, withPrint);
 		else
 			testRegion(which, withPrint);
 	} else if (cmd == "summits" && argc > 2) {

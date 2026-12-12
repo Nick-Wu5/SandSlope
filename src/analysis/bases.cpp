@@ -1,6 +1,7 @@
 #include "analysis/bases.hpp"
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <queue>
 
 using namespace std;
@@ -160,13 +161,21 @@ bool inRingWindow(int b, int windowStart, int windowEnd) {
 									: (b >= windowStart || b <= windowEnd);	// Wraps past the ring's end
 }
 
+bool baseSlopeOk(const vector<float> &h, int idx) {
+	const vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx));
+	const float toEdgeMM = std::min(std::min(p.x, PROJ_WIDTH_MM - p.x), std::min(p.y, PROJ_HEIGHT_MM - p.y));
+	return toEdgeMM <= kBaseEdgeSlackMm || slopeDeg(h, idx) < kBaseMaxSlopeDeg;
+}
+
 vector<int> baseRegion(const vector<float> &h, const vector<int> &label, int outletIdx, int windowStart, int windowEnd) {
 	// Breadth-first search outward from the outlet. A cell joins only if it passes all three tests, and
 	// the search only continues from cells that joined, so the region is one connected patch of gentle
 	// ground: it stops at the foot of the slopes, at the radius, and where the sand drains elsewhere.
+	// Next to the wall the slope test is waived (baseSlopeOk), so a lip of sand along the edge doesn't cut
+	// the outlet off from the flat ground behind it.
 	const vec2 outletMM = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(outletIdx));
 	auto qualifies = [&](int idx) {
-		return slopeDeg(h, idx) < kBaseMaxSlopeDeg &&
+		return baseSlopeOk(h, idx) &&
 			   distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)), outletMM) <= kBaseRadiusMm &&
 			   inRingWindow(label[idx], windowStart, windowEnd);
 	};
@@ -191,6 +200,17 @@ vector<int> baseRegion(const vector<float> &h, const vector<int> &label, int out
 		}
 	}
 	return region;
+}
+
+vec2 regionCenterMM(const vector<int> &cells) {
+	if (cells.empty()) return vec2(0.0f);
+	vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
+	for (int idx : cells) {
+		const vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx));
+		lo = min(lo, p);
+		hi = max(hi, p);
+	}
+	return 0.5f * (lo + hi);
 }
 
 bool keepBase2(float score1, float score2, bool wasPresent) {

@@ -68,6 +68,11 @@ static const float CLIFF_DROP_MM       = 40.0f;
 static const float PIT_OFFSET_MM       = 130.0f;	// Dent center this far south of the tip
 static const float PIT_DEPTH_MM        = 45.0f;
 static const float PIT_RADIUS_MM       = 95.0f;
+// Lip cone: the standard cone, with the sand rising toward every wall like the real box's (saved grids: ~7 mm over
+// the last 20-25 mm). The lip is steeper than kBaseMaxSlopeDeg (atan(8/20) = 22 degrees) and narrower than
+// kBaseEdgeSlackMm, so a base region only gets past it thanks to the edge slack.
+static const float LIP_HEIGHT_MM       = 8.0f;		// At the wall...
+static const float LIP_WIDTH_MM        = 20.0f;		// ...falling to nothing this far in
 
 // Center of the box in mm, measured from the bottom-left corner
 static const float CENTER_X_MM = 0.5f * PROJ_WIDTH_MM;
@@ -216,6 +221,14 @@ vector<float> pitCone() {
 	});
 }
 
+vector<float> lipCone() {
+	return fill([](float x, float y) {
+		const float toWall = min(min(x, PROJ_WIDTH_MM - x), min(y, PROJ_HEIGHT_MM - y));
+		return TERRAIN_BASE_MM + coneAbove(x, y, CENTER_X_MM, CENTER_Y_MM, CONE_HEIGHT_MM, CONE_RADIUS_MM)
+			 + LIP_HEIGHT_MM * max(0.0f, 1.0f - toWall / LIP_WIDTH_MM);
+	});
+}
+
 void addFingerprint(vector<float> &h, float xMM, float yMM) {
 	// Cosine-shaped, so it has no sharp edge (a real fingertip leaves a smooth dimple, and the real grid is
 	// blurred anyway)
@@ -250,6 +263,7 @@ bool byName(const string &name, vector<float> &out) {
 	else if (name == "steepgentle") out = steepGentle();
 	else if (name == "cliffcone")   out = cliffCone();
 	else if (name == "pitcone")     out = pitCone();
+	else if (name == "lipcone")     out = lipCone();
 	else return false;
 	return true;
 }

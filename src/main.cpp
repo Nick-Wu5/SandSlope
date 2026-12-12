@@ -61,16 +61,16 @@ bool showDrainage = true;				// Resort view: the drainage tint under everything;
 shared_ptr<const ResortAnalysis> overlayImageFrom;
 bool overlayImageDrainage = false;
 
-// Resort view colors. Each base has one hue for its drainage tint, its region and its outlet, so the three read
+// Resort view colors. Each base has one hue for its drainage tint, its region and its center dot, so the three read
 // as one family. Summits get a hue of their own, unlike either base and the gray background.
 const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
 const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to neither base
 const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
 const float REGION_ALPHA = 0.75f;	// Cells in a base's region
-const float OUTLET_RADIUS_MM = 9.0f, OUTLET_RIM_MM = 12.0f;
+const float BASE_DOT_MM = 9.0f, BASE_RIM_MM = 12.0f;
 const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
-// Summit marker: a filled dot with a white rim (bigger than an outlet's), inside a ring of the same hue. The ring
-// makes it a different shape from an outlet, readable from a few feet away; the overlay's ring line is thin
+// Summit marker: a filled dot with a white rim (bigger than a base's), inside a ring of the same hue. The ring
+// makes it a different shape from a base's dot, readable from a few feet away; the overlay's ring line is thin
 // (3 px), so the dot carries the visibility and the ring the shape.
 const float SUMMIT_DOT_MM = 11.0f, SUMMIT_RIM_MM = 14.0f, SUMMIT_RING_MM = 24.0f;
 // Raw runs (Phase 5 Step 5, debug only): plain thin lines through the cell centers, one color per summit, so you
@@ -128,7 +128,7 @@ void addDebugMarkers();
 void addResortView();
 void paintDrainageLayer(vector<u8vec4> &image);
 void paintBaseRegionLayer(vector<u8vec4> &image);
-void addBaseOutletLayer();
+void addBaseCenterLayer();
 void addSummitLayer();
 void addRunLayer();
 void logGridSize();
@@ -471,7 +471,7 @@ void rebuildAnalysis() {
 //   Why      terrain version 30 -> 33 (each step: 400+ Kinect pixels moved 5+ mm)
 //   Grid     94.6 to 236.4 mm, mean 152.8 mm; highest cell (107, 47)
 //   Bases    1 base
-//              outlet 1    8170 cm³ at cell (133, 127)       base 1, region 1 of 265 cells in reach
+//              outlet 1    8170 cm³ at cell (133, 127)       base 1, region 227 of 265 cells in reach, centered at (631, 572) mm
 //              outlet 2    2237 cm³ at cell (0, 102)         not a base: 27% of outlet 1 (base 2 needs 40%)
 //   Summits  2 (1.7 ms)
 //              #1   at (508, 224) mm      +116 mm above base sand   relief 90 mm
@@ -528,7 +528,8 @@ void logRebuild(const string &why, double totalMs) {
 			int inReach = 0;
 			for (int idx = 0; idx < GRID_W * GRID_H; idx++)
 				if (distance(mmOf(idx), outletMM) <= kBaseRadiusMm) inReach++;
-			out << "base " << k + 1 << ", region " << b.cells.size() << " of " << inReach << " cells in reach";
+			out << "base " << k + 1 << ", region " << b.cells.size() << " of " << inReach << " cells in reach, centered at "
+				<< mmPoint(regionCenterMM(b.cells)) << " mm";
 		} else if (resort->bases.empty()) {
 			out << "not a base: best outlet under " << kMinBaseScoreCm3 << " cm³";
 		} else {
@@ -623,8 +624,8 @@ void addResortView() {
 	}
 	overlay.addImage();
 
-	addRunLayer();			// Phase 5. First of the markers, so the outlet and summit dots stay on top where runs end
-	addBaseOutletLayer();	// Phase 3
+	addRunLayer();			// Phase 5. First of the markers, so the base and summit dots stay on top of the runs
+	addBaseCenterLayer();	// Phase 3
 	addSummitLayer();		// Phase 4
 }
 
@@ -647,12 +648,12 @@ void paintBaseRegionLayer(vector<u8vec4> &image) {
 			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
 }
 
-// Outlets (Phase 3): a dot in the base's hue with a white rim, where its sand drains out over the edge
-void addBaseOutletLayer() {
+// Base centers (Phase 3): a dot in the base's hue with a white rim, at the center of its region
+void addBaseCenterLayer() {
 	for (int k = 0; k < (int)resort->bases.size(); k++) {
-		ivec2 o = TerrainGrid::cellOf(resort->bases[k].outletIdx);
-		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RIM_MM, vec4(1.0f));
-		overlay.addDot(TerrainGrid::cellCenterUV(o.x, o.y), OUTLET_RADIUS_MM, vec4(BASE_RGB[k], 1.0f));
+		const vec2 uv = Calibration::mmToUV(regionCenterMM(resort->bases[k].cells));
+		overlay.addDot(uv, BASE_RIM_MM, vec4(1.0f));
+		overlay.addDot(uv, BASE_DOT_MM, vec4(BASE_RGB[k], 1.0f));
 	}
 }
 

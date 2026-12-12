@@ -292,18 +292,23 @@ void testRegion(const string &name, bool withPrint) {
 		const glm::vec2 oMM = TerrainGrid::cellCenterMM(o);
 
 		// Close-up, one character per cell, top row first
-		printf("\nbase %zu close-up around outlet (%d,%d): O outlet, # region, and inside the %.0f mm radius but left out:\n"
-			   "  s too steep (>= %.0f deg), w drains outside this base's window, + qualifies but cut off; . beyond the radius\n",
-			   k + 1, o.x, o.y, kBaseRadiusMm, kBaseMaxSlopeDeg);
+		const glm::vec2 center = regionCenterMM(b.cells);
+		const int centerIdx = cellAtMM(center.x, center.y);	// The cell the Resort view's dot sits on
+		printf("\nbase %zu close-up around outlet (%d,%d): O outlet, # region, C center (the view's dot), and inside the\n"
+			   "  %.0f mm radius but left out:\n"
+			   "  s too steep (>= %.0f deg, beyond %.0f mm of the wall), w drains outside this base's window, + qualifies but cut off;\n"
+			   "  . beyond the radius\n",
+			   k + 1, o.x, o.y, kBaseRadiusMm, kBaseMaxSlopeDeg, kBaseEdgeSlackMm);
 		for (int y = min(GRID_H - 1, o.y + 15); y >= max(0, o.y - 15); y--) {
 			string line = "  ";
 			for (int x = max(0, o.x - 25); x <= min(GRID_W - 1, o.x + 25); x++) {
 				const int idx = TerrainGrid::cellIndex(glm::ivec2(x, y));
 				char ch = '.';
-				if (idx == b.outletIdx) ch = 'O';
+				if (idx == centerIdx) ch = 'C';
+				else if (idx == b.outletIdx) ch = 'O';
 				else if (code[idx] == int(k) + 1) ch = '#';
 				else if (glm::distance(TerrainGrid::cellCenterMM(glm::ivec2(x, y)), oMM) <= kBaseRadiusMm) {
-					if (slopeDeg(h, idx) >= kBaseMaxSlopeDeg) ch = 's';
+					if (!baseSlopeOk(h, idx)) ch = 's';
 					else if (!inRingWindow(label[idx], c.windowStart, c.windowEnd)) ch = 'w';
 					else ch = '+';
 				}
@@ -319,15 +324,17 @@ void testRegion(const string &name, bool withPrint) {
 			const glm::ivec2 p = TerrainGrid::cellOf(idx);
 			rules = rules && glm::distance(TerrainGrid::cellCenterMM(p), oMM) <= kBaseRadiusMm &&
 					inRingWindow(label[idx], c.windowStart, c.windowEnd) &&
-					(idx == b.outletIdx || slopeDeg(h, idx) < kBaseMaxSlopeDeg);
+					(idx == b.outletIdx || baseSlopeOk(h, idx));
 			const bool sameEdge = (o.y == 0 || o.y == GRID_H - 1) ? p.y == o.y : p.x == o.x;
 			const int along = (o.y == 0 || o.y == GRID_H - 1) ? p.x : p.y;
 			if (sameEdge) { edgeLow = min(edgeLow, along); edgeHigh = max(edgeHigh, along); }
 		}
 		const float edgeSpanMM = (edgeHigh - edgeLow + 1) * ((o.y == 0 || o.y == GRID_H - 1) ? CELL_W_MM : CELL_H_MM);
-		printf("base %zu: %zu cells (%.0f cm^2), runs %.0f mm along the edge\n", k + 1, b.cells.size(),
-			   b.cells.size() * CELL_W_MM * CELL_H_MM / 100.0f, edgeSpanMM);
-		check(rules, "base " + to_string(k + 1) + ": region starts at the outlet; every cell gentle, within radius, in the window");
+		printf("base %zu: %zu cells (%.0f cm^2), runs %.0f mm along the edge; center (%.0f, %.0f) mm, %.0f mm from the outlet\n",
+			   k + 1, b.cells.size(), b.cells.size() * CELL_W_MM * CELL_H_MM / 100.0f, edgeSpanMM, center.x, center.y,
+			   glm::distance(center, oMM));
+		check(rules, "base " + to_string(k + 1) + ": region starts at the outlet; every cell passes the slope test (or is by the wall), within radius, in the window");
 		check(edgeSpanMM >= kBaseRadiusMm, "base " + to_string(k + 1) + ": region is an apron along the edge (spans >= the radius)");
+		check(code[centerIdx] == int(k) + 1, "base " + to_string(k + 1) + ": center (the view's dot) lies on the region");
 	}
 }

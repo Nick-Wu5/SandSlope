@@ -35,13 +35,16 @@ std::vector<float> cliffCone();
 // The standard cone with a round dent (45 mm deep, 95 mm radius) 130 mm south of the tip. The dent holds water:
 // its floor sits ~11 mm below the lowest point of its rim
 std::vector<float> pitCone();
+// The standard cone with the sand rising 8 mm over the last 20 mm toward every wall (22 degrees), like the real box:
+// a base's outlet sits on that lip, and its region has to get past it (kBaseEdgeSlackMm)
+std::vector<float> lipCone();
 
 // Press a fingerprint into the sand: a round dent 10 mm deep, 20 mm across, centered at (xMM, yMM)
 // measured from the bottom-left corner of the box
 void addFingerprint(std::vector<float> &h, float xMM, float yMM);
 
 // The generator called name ("flat", "cone", "ridge", "crater", "bump", "piles20", "piles10" (twoPiles 200 / 100 mm),
-// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone"); returns false if there is none.
+// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone", "lipcone"); returns false if there is none.
 // A name ending in .txt is a grid saved from the app (Shift+G), loaded from that path instead.
 bool byName(const std::string &name, std::vector<float> &out);
 

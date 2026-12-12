@@ -83,6 +83,7 @@ the command applies to.
 | `steepgentle` | A steep pile and a gentle pile, side by side. |
 | `cliffcone` | A cone with a vertical cut: runs must go around it. |
 | `pitcone` | A cone with a dent that holds water: runs can't climb out of it. |
+| `lipcone` | A cone with the sand rising toward every wall, like the real box: base regions must get past the lip. |
 
 ## Reading the maps
 
@@ -179,7 +180,7 @@ example to copy.
 | What you see | Where to look | What to try |
 |---|---|---|
 | No base, or only one where you expected two | `score`: the candidates' scores | `kMinBaseScoreCm3` (minimum score for any base); `kBase2OnRatio` (how big base 2 must be compared to base 1) |
-| A base region of only a few cells | `terrain`: region size in cells | `kBaseMaxSlopeDeg` (how flat region cells must be); `kBaseRadiusMm` (how far a region reaches) |
+| A base region of only a few cells | `region`: the `s` cells around the outlet | `kBaseEdgeSlackMm` (how far from the wall the slope test is waived: a lip of sand along the wall cuts the region off); `kBaseRadiusMm` (how far a region reaches) |
 | A hill you expected isn't a summit | `summits`: its `relief` and why it was rejected | `kSummitMinReliefMm` (minimum relief). Wide hills score low, because relief only looks `kSummitReliefRadiusMm` (150 mm) around. |
 | One hill gives two summits | `summits`: the merged list and distances | `kSummitMergeRadiusMm` (keep it under 200 mm, or `piles20` loses a summit) |
 | A pile has few runs, or many cells unreached | `search`: the `.` cells; `rawruns`: starts with no run | `kMaxRunSlopeDeg` (steepest step a run may take); `kMaxClimbMm` (how much a run may rise over sand noise) |

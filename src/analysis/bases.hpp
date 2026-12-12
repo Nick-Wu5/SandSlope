@@ -54,11 +54,20 @@ std::vector<OutletCandidate> scoreOutlets(const std::vector<float> &h, const std
 // the end of the ring, in which case windowStart > windowEnd)
 bool inRingWindow(int b, int windowStart, int windowEnd);
 
-// The gentle ground at a base: cells connected to the outlet (8-neighbors) that are flatter than
-// kBaseMaxSlopeDeg, within kBaseRadiusMm of the outlet, and drain out through this base's window
-// (label in windowStart..windowEnd). The outlet itself is always included, even if steep.
+// True if cell idx is flat enough for a base region: flatter than kBaseMaxSlopeDeg, or within kBaseEdgeSlackMm
+// of the box edge, where real sand rises toward the walls (see params.hpp)
+bool baseSlopeOk(const std::vector<float> &h, int idx);
+
+// The gentle ground at a base: cells connected to the outlet (8-neighbors) that pass baseSlopeOk, lie within
+// kBaseRadiusMm of the outlet, and drain out through this base's window (label in windowStart..windowEnd).
+// The outlet itself is always included, even if steep.
 std::vector<int> baseRegion(const std::vector<float> &h, const std::vector<int> &label, int outletIdx,
 							int windowStart, int windowEnd);
+
+// Center of a base region in mm from the box's bottom-left corner: the middle of its extent, halfway between its
+// outermost cells on each axis. The region is an apron at the outlet, so the center normally lies on it, but a
+// region bent around a slope can put it beside the region instead.
+glm::vec2 regionCenterMM(const std::vector<int> &cells);
 
 // ---- Bases ------------------------------------------------------------------------------------
 
