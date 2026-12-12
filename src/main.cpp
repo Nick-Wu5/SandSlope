@@ -218,6 +218,14 @@ int main() {
 			glfwSetWindowShouldClose(window, GLFW_TRUE);
 		}
 
+		{ // DEBUG-TEMP: report frames received per stream once per second
+			static double last = glfwGetTime();
+			if (kinect && glfwGetTime() - last >= 1.0) {
+				last = glfwGetTime();
+				cerr << "DEBUG video=" << kinect->videoFrameCount() << " depth=" << kinect->depthFrameCount() << endl;
+			}
+		}
+
 		glfwSwapBuffers(window);	// Show the frame just drawn
 		glfwPollEvents();			// Process window-system events (runs keyCallback on key presses)
 	}
