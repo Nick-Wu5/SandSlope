@@ -51,10 +51,9 @@ the command applies to.
 |---|---|
 | `all` | Every command below, one `ok` / `FAIL` line each (see [the full suite](#the-full-suite)). |
 | `terrain <name>` | The terrain as a height map. For run terrains and saved grids, also its bases and summits. `terrain runs` shows every run terrain. |
-| `flood <name>` | Phase 3: which border cell each cell's water drains out through. |
-| `score <name>` | Phase 3: the outlet candidates along the edge and their scores. |
-| `region <name>` | Phase 3: each base's region (the gentle ground around its outlet). |
-| `bases` | Phase 3: choosing one or two bases, and the hysteresis that stops base 2 flickering. |
+| `drainage <name>` | Phase 3: which camp each cell's sand drains to (the flood from the camps), and each camp's score. |
+| `bases` | Phase 3: choosing one or two bases from the camps, the hysteresis that stops a base flickering, and the stickiness that keeps a camp in place. |
+| `camps <name>` | Phase 3: the base camps, the lowest flat 80 mm disk and the lowest one 250 mm from it. |
 | `summits <name>` | Phase 4: every summit candidate with its height, relief and why it was kept or rejected. |
 | `merge` | Phase 4: the rules for merging nearby summits, on hand-made cases. |
 | `disk` | Phase 4: the circular neighborhoods the summit search uses. |
@@ -74,7 +73,7 @@ the command applies to.
 | `flat` | No relief at all: no bases, no summits, no runs. |
 | `cone` | One cone in the middle, two bases. The plain case. |
 | `ridge` | A long ridge: runs must go down both sides. |
-| `crater` | A ring with a bowl inside, for the drainage flood. |
+| `crater` | A ring with a bowl inside: the lowest ground, but too steep for a camp. |
 | `bump` | A small bump, too low to be a summit. |
 | `piles20`, `piles10` | Two piles 200 mm and 100 mm apart: two summits, or one after merging. |
 | `plateau` | A cone with its top cut flat. |
@@ -83,7 +82,8 @@ the command applies to.
 | `steepgentle` | A steep pile and a gentle pile, side by side. |
 | `cliffcone` | A cone with a vertical cut: runs must go around it. |
 | `pitcone` | A cone with a dent that holds water: runs can't climb out of it. |
-| `lipcone` | A cone with the sand rising toward every wall, like the real box: base regions must get past the lip. |
+| `lipcone` | A cone with the sand rising toward every wall, like the real box: the camps must still land on the base sand. |
+| `valley` | Piles against the left and right walls with a shallow basin between them: the base camp belongs in the middle. |
 
 ## Reading the maps
 
@@ -94,7 +94,7 @@ prints as 80 × 32.
 - **Height:** the characters `" .:-=+*#%@"` go from lowest to highest. The line under the map gives the range and
   how many mm each step is.
 - **Markers** drawn over the heights:
-  - `1`, `2`: base regions
+  - `1`, `2`: base camps (the disks)
   - `^`: summits
   - `A`–`F`: runs from summit 1, one letter per start slot (slot 0 heads east, then counterclockwise every 60°);
     `a`–`f` summit 2, `G`–`L` summit 3
@@ -179,8 +179,9 @@ example to copy.
 
 | What you see | Where to look | What to try |
 |---|---|---|
-| No base, or only one where you expected two | `score`: the candidates' scores | `kMinBaseScoreCm3` (minimum score for any base); `kBase2OnRatio` (how big base 2 must be compared to base 1) |
-| A base region of only a few cells | `region`: the `s` cells around the outlet | `kBaseEdgeSlackMm` (how far from the wall the slope test is waived: a lip of sand along the wall cuts the region off); `kBaseRadiusMm` (how far a region reaches) |
+| No base at all | `bases` or `terrain <grid>`: are there summits, and camps? | No summits means no resort (see the summit rows). No camps means no 80 mm disk is flat enough: raise `kCampMaxReliefMm` |
+| Only one base where you expected two | `bases`: each camp's drainage score | `kBaseOnRatio` (how much of the best camp's drainage another camp needs); `kCampSeparationMm` (how far apart the two camps must be) |
+| A base on a slope or in a hole | `camps <grid>`: the camp's relief | Lower `kCampMaxReliefMm` (how flat a camp must be) |
 | A hill you expected isn't a summit | `summits`: its `relief` and why it was rejected | `kSummitMinReliefMm` (minimum relief). Wide hills score low, because relief only looks `kSummitReliefRadiusMm` (150 mm) around. |
 | One hill gives two summits | `summits`: the merged list and distances | `kSummitMergeRadiusMm` (keep it under 200 mm, or `piles20` loses a summit) |
 | A pile has few runs, or many cells unreached | `search`: the `.` cells; `rawruns`: starts with no run | `kMaxRunSlopeDeg` (steepest step a run may take); `kMaxClimbMm` (how much a run may rise over sand noise) |

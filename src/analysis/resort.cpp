@@ -1,4 +1,5 @@
 #include "analysis/resort.hpp"
+#include <algorithm>
 #include <chrono>
 
 using namespace std;
@@ -9,28 +10,40 @@ shared_ptr<const ResortAnalysis> buildResortAnalysis(const vector<float> &h, int
 	auto result = make_shared<ResortAnalysis>();
 	result->version = version;
 
-	// ---- Phase 3: bases ----
-	result->debug.label = floodFromBorder(h);
-	result->debug.candidates = scoreOutlets(h, result->debug.label);
-	const vector<OutletCandidate> &cand = result->debug.candidates;
-	// Below the minimum score there is nothing worth skiing: no bases. The later phases still run (summits
-	// don't depend on bases), so this is an if, not an early return.
-	if (cand[0].scoreCm3 >= kMinBaseScoreCm3) {
-		// Each chosen candidate becomes a base, with the gentle ground around its outlet as its region
-		auto addBase = [&](const OutletCandidate &c) {
-			result->bases.push_back({ c.outletIdx, c.scoreCm3,
-									  baseRegion(h, result->debug.label, c.outletIdx, c.windowStart, c.windowEnd) });
-		};
-		addBase(cand[0]);
-		const vector<Base> *prevBases = prev ? &prev->bases : nullptr;
-		if (keepBase2(cand[0].scoreCm3, cand[1].scoreCm3, hadBaseNear(prevBases, cand[1].outletIdx)))
-			addBase(cand[1]);
-	}
-
 	// ---- Phase 4: summits ----
+	// First, because a resort needs a summit: on sand with no summit there is nothing to ski down, so no bases either
 	const auto summitsStart = chrono::steady_clock::now();
 	result->summits = findSummits(h, GRID_W, GRID_H, CELL_W_MM, CELL_H_MM, &result->debug.summits);
 	result->debug.summitsMs = chrono::duration<double, milli>(chrono::steady_clock::now() - summitsStart).count();
+
+	// ---- Phase 3: bases ----
+	// Two camps on the lowest flat ground, each staying where it was last rebuild unless a spot clearly lower turns
+	// up (stickiness). Then each camp is a base if enough sand drains to it, compared with the best camp.
+	if (!result->summits.empty()) {
+		const vector<CampStats> stats = campStatsMap(h);
+		const vector<int> prevCamps = prev ? prev->debug.camps : vector<int>{};
+		auto previous = [&](size_t k) { return k < prevCamps.size() ? prevCamps[k] : -1; };
+		vector<int> &camps = result->debug.camps;
+		const int camp1 = stickyCamp(stats, lowestCamp(stats, {}), previous(0), {});
+		if (camp1 >= 0) {
+			camps.push_back(camp1);
+			const int camp2 = stickyCamp(stats, lowestCamp(stats, { camp1 }), previous(1), { camp1 });
+			if (camp2 >= 0) camps.push_back(camp2);
+		}
+
+		result->debug.drainsTo = campDrainage(h, camps);
+		result->debug.campScores = campScores(h, camps, stats, result->debug.drainsTo);
+		const vector<float> &score = result->debug.campScores;
+		const float best = score.empty() ? 0.0f : *max_element(score.begin(), score.end());
+		const vector<Base> *prevBases = prev ? &prev->bases : nullptr;
+		for (size_t k = 0; k < camps.size(); k++) {
+			result->debug.campStats.push_back(stats[camps[k]]);
+			// The best camp always passes (ratio 1); a camp with no drainage at all (best = 0, only on dead-flat sand
+			// with a summit somewhere) still gets its base, so the resort has somewhere to end
+			if (best <= 0.0f || keepCamp(best, score[k], hadBaseNear(prevBases, camps[k])))
+				result->bases.push_back({ camps[k], score[k], campCells(camps[k]) });
+		}
+	}
 
 	// ---- Phase 5: runs (summits down to bases) ----
 	// Needs both: with no bases the search reaches nothing and with no summits there are no starts, so either way

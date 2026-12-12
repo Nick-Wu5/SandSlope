@@ -24,10 +24,10 @@
 
 using namespace std;
 
-// Where the run terrains' features are, as built in synth_terrain.cpp: pitcone's dent (130 mm south of the tip,
-// 95 mm radius) and cliffcone's cut (a line 70 mm east of the tip)
-static const glm::vec2 PIT_CENTER_MM(0.5f * PROJ_WIDTH_MM, 0.5f * PROJ_HEIGHT_MM - 130.0f);
-static const float PIT_RADIUS_MM = 95.0f;
+// Where the run terrains' features are, as built in synth_terrain.cpp: pitcone's dent (125 mm south of the tip,
+// 65 mm radius) and cliffcone's cut (a line 70 mm east of the tip)
+static const glm::vec2 PIT_CENTER_MM(0.5f * PROJ_WIDTH_MM, 0.5f * PROJ_HEIGHT_MM - 125.0f);
+static const float PIT_RADIUS_MM = 65.0f;
 // The first grid column whose cell centers are east of the cut: those cells are below it, the column before is above
 static int cliffCutColumn() {
 	int i = 0;
@@ -61,7 +61,7 @@ static vector<float> heldWaterMm(const vector<float> &h) {
 	return depth;
 }
 
-// One run terrain through Phases 3-4: heights with base regions (1, 2) and summits (^) marked, the lists, and checks
+// One run terrain through Phases 3-4: heights with base camps (1, 2) and summits (^) marked, the lists, and checks
 // that the terrain is what its test needs (bases and summits where expected, plus each shape's own feature)
 void showRunTerrain(const string &name) {
 	vector<float> h;
@@ -75,20 +75,19 @@ void showRunTerrain(const string &name) {
 	const vector<Summit> &summits = result->summits;
 	printf("\n=== run terrain: %s ===  %zu base(s), %zu summit(s)\n", name.c_str(), bases.size(), summits.size());
 
-	// Base regions first, summits last, so a summit's ^ wins a shared character
+	// Base camps first, summits last, so a summit's ^ wins a shared character
 	vector<ascii::Marker> markers;
 	for (size_t k = 0; k < bases.size(); k++)
 		for (int idx : bases[k].cells) markers.push_back({ idx, char('1' + k) });
 	for (const Summit &s : summits) markers.push_back({ s.idx, '^' });
 	printHeights(h, markers);
-	printf("markers: 1 / 2 base regions, ^ summits\n");
+	printf("markers: 1 / 2 base camps, ^ summits\n");
 
-	const vector<int> ring = perimeterRing();
 	for (size_t k = 0; k < bases.size(); k++) {
-		const glm::ivec2 o = TerrainGrid::cellOf(bases[k].outletIdx);
-		const int ringIdx = int(find(ring.begin(), ring.end(), bases[k].outletIdx) - ring.begin());
-		printf("  base %zu: outlet (%3d,%3d) side %c, %7.1f cm^3, region %zu cells\n", k + 1, o.x, o.y, ringSide(ringIdx),
-			   bases[k].scoreCm3, bases[k].cells.size());
+		const glm::ivec2 c = TerrainGrid::cellOf(bases[k].centerIdx);
+		const glm::vec2 p = TerrainGrid::cellCenterMM(c);
+		printf("  base %zu: camp centered on cell (%3d,%3d) at (%3.0f, %3.0f) mm, %7.1f cm^3 drains to it, %zu cells\n", k + 1,
+			   c.x, c.y, p.x, p.y, bases[k].scoreCm3, bases[k].cells.size());
 	}
 	for (size_t k = 0; k < summits.size(); k++) {
 		const Summit &s = summits[k];
@@ -118,7 +117,7 @@ void showRunTerrain(const string &name) {
 	if (name == "ridge") {
 		bool split = bases.size() == 2;
 		if (split) {
-			const int x1 = TerrainGrid::cellOf(bases[0].outletIdx).x, x2 = TerrainGrid::cellOf(bases[1].outletIdx).x;
+			const int x1 = TerrainGrid::cellOf(bases[0].centerIdx).x, x2 = TerrainGrid::cellOf(bases[1].centerIdx).x;
 			split = (x1 < GRID_W / 2) != (x2 < GRID_W / 2);
 		}
 		check(split, "ridge: 2 bases, one on each side of the crest");
@@ -160,9 +159,11 @@ void showRunTerrain(const string &name) {
 		check(water[deepest] > kMaxClimbMm + 1.0f && water[deepest] < kMaxClimbMm + 6.0f && fromCenter < PIT_RADIUS_MM,
 			  "pitcone: the dent holds water a few mm deeper than the climb tolerance (kMaxClimbMm)");
 		check(overTol >= 30, "pitcone: a patch of cells (30+) holds more than the climb tolerance");
-		bool bottomBase = false;
-		for (const Base &b : bases) bottomBase = bottomBase || TerrainGrid::cellOf(b.outletIdx).y == 0;
-		check(bottomBase, "pitcone: a base on the bottom edge, the side the pit faces");
+		// The pit faces south (it is 125 mm south of the tip), so runs down the south face meet it on the way to a base
+		// to the south. A base south of the pit's center has the pit between it and the summit.
+		bool southBase = false;
+		for (const Base &b : bases) southBase = southBase || TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.centerIdx)).y < PIT_CENTER_MM.y;
+		check(southBase, "pitcone: a base south of the pit, so the runs down the south face meet the pit on the way");
 	}
 }
 
@@ -220,7 +221,7 @@ void testSearch(const string &name) {
 
 	// Properties of every search
 	check(noLoops, "no loops: every reached cell traces to a base within GRID_W * GRID_H steps");
-	check(endsAtBase, "following next from every reached cell ends on a cell of a base region");
+	check(endsAtBase, "following next from every reached cell ends on a cell of a base camp");
 	check(noCliffSteps, "no pointer step is a cliff (every step under kMaxRunSlopeDeg)");
 	const RunSearch again = searchFromBases(h, bases);
 	check(again.next == s.next && again.cost == s.cost, "searching twice gives identical next and cost arrays");
@@ -246,7 +247,7 @@ void testSearch(const string &name) {
 		// flank (100 mm over 150 mm) is kMaxClimbMm / 0.67 of distance, so cells that close to the crest may go either
 		// way. Plus 1 mm of height for the surface noise (+-0.5 mm on the cell and on the crest cell it climbs to).
 		const float bandMm = (kMaxClimbMm + 1.0f) / (100.0f / 150.0f);
-		const int west = TerrainGrid::cellOf(bases[0].outletIdx).x < GRID_W / 2 ? 0 : 1;
+		const int west = TerrainGrid::cellOf(bases[0].centerIdx).x < GRID_W / 2 ? 0 : 1;
 		bool split = bases.size() == 2;
 		float furthestAcross = 0.0f;	// Furthest a cell that crossed the crest was from it
 		for (int c = 0; split && c < cells; c++) {
@@ -339,7 +340,7 @@ void testRawRuns(const string &name) {
 	for (const RawRun &r : runs) ascii::addPath(markers, r.cells, runLetter(r.summitIdx, r.slot));
 	for (const Summit &sm : result->summits) markers.push_back({ sm.idx, '^' });
 	printHeights(h, markers);
-	printf("letters: one per run, slot 0-5 = A-F (summit 1), a-f (summit 2), G-L (summit 3); 1 / 2 base regions; ^ summits\n");
+	printf("letters: one per run, slot 0-5 = A-F (summit 1), a-f (summit 2), G-L (summit 3); 1 / 2 base camps; ^ summits\n");
 	printf("slot angle = 60 deg * slot, 0 = east (+x), counterclockwise\n");
 
 	// Which summit slots produced no run, and why

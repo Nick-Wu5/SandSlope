@@ -14,10 +14,9 @@
 //   ./build/resort_test choose <run terrain|rules|all>                  same faces and the runs kept (rules: hand-made)
 //   ./build/resort_test labels                                          orientation check for the label printer
 //   ./build/resort_test paths                                           orientation check for the path printer
-//   ./build/resort_test flood <flat|cone|ridge|crater|all> [+print]     drainage labels from the border flood
-//   ./build/resort_test score <flat|cone|ridge|crater|all> [+print]     edge outlet candidates and window scores
-//   ./build/resort_test bases                                           choosing bases, hysteresis, result swap
-//   ./build/resort_test region <flat|cone|ridge|crater|all> [+print]    base regions (aprons at the outlets)
+//   ./build/resort_test drainage <flat|cone|ridge|valley|all>           which camp each cell drains to, camp scores
+//   ./build/resort_test bases                                           choosing bases: hysteresis, stickiness, result swap
+//   ./build/resort_test camps <flat|cone|crater|pitcone|lipcone|valley|all>  base camps: the lowest flat disks
 //   ./build/resort_test slope                                           slope helper on known flank angles
 //   ./build/resort_test pq                                              min-priority queue order and tie-break
 //   ./build/resort_test grid                                            8-neighbor and perimeter ring helpers
@@ -48,7 +47,7 @@ using namespace std;
 
 // Every command `resort_test all` runs: together they cover every check in every suite
 static const vector<vector<string>> ALL_COMMANDS = {
-	{ "terrain", "runs" }, { "flood", "all" }, { "score", "all" }, { "region", "all" }, { "bases" },
+	{ "terrain", "runs" }, { "drainage", "all" }, { "bases" }, { "camps", "all" },
 	{ "summits", "all" }, { "merge" }, { "disk" }, { "search", "all" }, { "rawruns", "all" }, { "choose", "all" },
 	{ "pq" }, { "grid" }, { "gridfile" }, { "slope" }, { "paths" }, { "labels" },
 };
@@ -72,27 +71,18 @@ static bool runCommand(const vector<string> &args) {
 			showRunTerrain(which);	// The Phase 5 terrains and saved grids show with their bases and summits
 		else
 			showTerrain(which, withPrint);
-	} else if (cmd == "flood" && argc > 2) {
+	} else if (cmd == "drainage" && argc > 2) {
 		const string which = argv(2);
-		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
-			for (const char *name : { "flat", "cone", "ridge", "crater" }) testFlood(name, withPrint);
+			for (const char *name : { "flat", "cone", "ridge", "valley" }) testDrainage(name);
 		else
-			testFlood(which, withPrint);
-	} else if (cmd == "score" && argc > 2) {
+			testDrainage(which);
+	} else if (cmd == "camps" && argc > 2) {
 		const string which = argv(2);
-		const bool withPrint = argc > 3 && argv(3) == "+print";
 		if (which == "all")
-			for (const char *name : { "flat", "cone", "ridge", "crater" }) testScore(name, withPrint);
+			for (const char *name : { "flat", "cone", "crater", "pitcone", "lipcone", "valley" }) testCamps(name);
 		else
-			testScore(which, withPrint);
-	} else if (cmd == "region" && argc > 2) {
-		const string which = argv(2);
-		const bool withPrint = argc > 3 && argv(3) == "+print";
-		if (which == "all")
-			for (const char *name : { "flat", "cone", "ridge", "crater", "lipcone" }) testRegion(name, withPrint);
-		else
-			testRegion(which, withPrint);
+			testCamps(which);
 	} else if (cmd == "summits" && argc > 2) {
 		const string which = argv(2);
 		if (which == "all")
@@ -188,7 +178,9 @@ int main(int argc, char **argv) {
 		runAll();
 	} else if (!runCommand(args)) {
 		cout << "usage: resort_test all                                    every test, one line per command\n"
-				"       resort_test terrain|flood|score|region <flat|cone|ridge|crater|all> [+print]\n"
+				"       resort_test terrain <flat|cone|ridge|crater|all> [+print]\n"
+				"       resort_test drainage <flat|cone|ridge|valley|all>\n"
+				"       resort_test camps <flat|cone|crater|pitcone|lipcone|valley|all>\n"
 				"       resort_test terrain <bump|piles20|piles10|plateau|edgepile|shoulder|summits>\n"
 				"       resort_test summits <flat|cone|bump|piles20|piles10|plateau|ridge|edgepile|shoulder|all>\n"
 				"       resort_test terrain <steepgentle|cliffcone|pitcone|runs>\n"

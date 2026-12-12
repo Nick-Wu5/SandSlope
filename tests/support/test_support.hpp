@@ -36,8 +36,4 @@ std::vector<glm::vec2> designedPeaks(const std::string &name);
 inline const float PRINT_X_MM = 0.5f * PROJ_WIDTH_MM + 100.0f;
 inline const float PRINT_Y_MM = 0.5f * PROJ_HEIGHT_MM;
 
-// Which side of the box ring cell b is on, as a letter. Matches perimeterRing()'s order:
-// left side (both left corners), top (incl. top-right corner), right (incl. bottom-right), bottom.
-char ringSide(int b);
-
 #endif

@@ -18,10 +18,9 @@ void testSlope();
 void testGridFile();
 
 // base_tests.cpp: Phase 3, bases
-void testFlood(const std::string &name, bool withPrint);
-void testScore(const std::string &name, bool withPrint);
+void testDrainage(const std::string &name);
 void testBases();
-void testRegion(const std::string &name, bool withPrint);
+void testCamps(const std::string &name);
 
 // summit_tests.cpp: Phase 4, summits
 void testDisks();

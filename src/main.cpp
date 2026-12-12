@@ -61,12 +61,12 @@ bool showDrainage = true;				// Resort view: the drainage tint under everything;
 shared_ptr<const ResortAnalysis> overlayImageFrom;
 bool overlayImageDrainage = false;
 
-// Resort view colors. Each base has one hue for its drainage tint, its region and its center dot, so the three read
+// Resort view colors. Each base has one hue for its drainage tint, its camp disk and its center dot, so the three read
 // as one family. Summits get a hue of their own, unlike either base and the gray background.
 const vec3 BASE_RGB[2] = { vec3(0.15f, 0.55f, 1.0f), vec3(1.0f, 0.55f, 0.1f) };	// Base 1 blue, base 2 orange
-const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to neither base
+const vec4 NEITHER_COLOR(0.5f, 0.5f, 0.5f, 0.25f);	// Drains to no base (to a camp that isn't one, or no camps)
 const float DRAIN_ALPHA = 0.3f;		// Cells that drain to a base
-const float REGION_ALPHA = 0.75f;	// Cells in a base's region
+const float REGION_ALPHA = 0.75f;	// Cells in a base's camp disk
 const float BASE_DOT_MM = 9.0f, BASE_RIM_MM = 12.0f;
 const vec3 SUMMIT_RGB(1.0f, 0.25f, 0.85f);	// Magenta
 // Summit marker: a filled dot with a white rim (bigger than a base's), inside a ring of the same hue. The ring
@@ -127,7 +127,7 @@ void updateTerrainRegion();
 void addDebugMarkers();
 void addResortView();
 void paintDrainageLayer(vector<u8vec4> &image);
-void paintBaseRegionLayer(vector<u8vec4> &image);
+void paintBaseCampLayer(vector<u8vec4> &image);
 void addBaseCenterLayer();
 void addSummitLayer();
 void addRunLayer();
@@ -479,8 +479,8 @@ void rebuildAnalysis() {
 //   Why      terrain version 30 -> 33 (each step: 400+ Kinect pixels moved 5+ mm)
 //   Grid     94.6 to 236.4 mm, mean 152.8 mm; highest cell (107, 47)
 //   Bases    1 base
-//              outlet 1    8170 cm³ at cell (133, 127)       base 1, region 227 of 265 cells in reach, centered at (631, 572) mm
-//              outlet 2    2237 cm³ at cell (0, 102)         not a base: 27% of outlet 1 (base 2 needs 40%)
+//              camp 1  (83, 436) mm, -22 mm vs base sand, relief 8 mm      4725 cm³ drains to it   not a base: 29% of the best camp (needs 40%)
+//              camp 2  (413, 473) mm, -9 mm vs base sand, relief 12 mm    16033 cm³ drains to it   base 1
 //   Summits  2 (1.7 ms)
 //              #1   at (508, 224) mm      +116 mm above base sand   relief 90 mm
 //              not summits: 20 low relief, closest 49 mm at (272, 125), 48 mm at (2, 2), 47 mm at (650, 2)
@@ -490,8 +490,8 @@ void rebuildAnalysis() {
 //                     slot 0   441 mm long, fall line 83 mm, to base 1
 //
 // The numbers to tune with:
-//  - Bases: the region's share of the cells in reach (kBaseRadiusMm): well under 100% on flat ground means the
-//    slope test or the drainage window is cutting it short. Outlet 2's percentage against kBase2OnRatio.
+//  - Bases: each camp's relief against kCampMaxReliefMm (a camp at the limit means the low ground is barely flat
+//    enough); a camp that isn't a base, its percentage of the best camp's drainage against kBaseOnRatio.
 //  - Summits: relief is what kSummitMinReliefMm is compared against; the closest low-relief rejections are the
 //    near misses (only 3, since most rejections are ~1 mm noise bumps); merged lists every candidate the merge
 //    removed and how far it was from the summit that absorbed it (the nearest), against kSummitMergeRadiusMm.
@@ -520,30 +520,26 @@ void logRebuild(const string &why, double totalMs) {
 	out << setprecision(1) << terrainGrid.lowestMm() << " to " << terrainGrid.highestMm() << " mm, mean "
 		<< terrainGrid.meanMm() << " mm; highest cell " << cellPoint(peak) << setprecision(0) << '\n';
 
-	// Bases: both outlet candidates; bases[k] came from candidates[k]
-	const vector<OutletCandidate> &cand = resort->debug.candidates;
+	// Bases: both camps found, and whether each became a base
+	const vector<int> &camps = resort->debug.camps;
 	label("Bases");
-	out << resort->bases.size() << (resort->bases.size() == 1 ? " base" : " bases") << '\n';
-	for (size_t k = 0; k < cand.size(); k++) {
-		const OutletCandidate &c = cand[k];
+	out << resort->bases.size() << (resort->bases.size() == 1 ? " base" : " bases");
+	if (resort->summits.empty()) out << ": no summits, so no resort";
+	else if (camps.empty()) out << ": no flat ground for a camp (relief over " << kCampMaxReliefMm << " mm everywhere)";
+	out << '\n';
+	const vector<float> &score = resort->debug.campScores;
+	const float best = score.empty() ? 0.0f : *max_element(score.begin(), score.end());
+	for (size_t k = 0; k < camps.size(); k++) {
+		const CampStats &s = resort->debug.campStats[k];
 		ostringstream where;
-		where << fixed << setprecision(0) << setw(6) << c.scoreCm3 << " cm³ at cell " << cellPoint(TerrainGrid::cellOf(c.outletIdx));
-		out << indent << "outlet " << k + 1 << "  " << left << setw(36) << where.str() << right;
-		if (k < resort->bases.size()) {
-			// Region fill: cells in the region / cells in the box within kBaseRadiusMm of the outlet
-			const Base &b = resort->bases[k];
-			const vec2 outletMM = mmOf(b.outletIdx);
-			int inReach = 0;
-			for (int idx = 0; idx < GRID_W * GRID_H; idx++)
-				if (distance(mmOf(idx), outletMM) <= kBaseRadiusMm) inReach++;
-			out << "base " << k + 1 << ", region " << b.cells.size() << " of " << inReach << " cells in reach, centered at "
-				<< mmPoint(regionCenterMM(b.cells)) << " mm";
-		} else if (resort->bases.empty()) {
-			out << "not a base: best outlet under " << kMinBaseScoreCm3 << " cm³";
-		} else {
-			const float ratio = cand[0].scoreCm3 > 0.0f ? c.scoreCm3 / cand[0].scoreCm3 : 0.0f;
-			out << "not a base: " << 100.0f * ratio << "% of outlet 1 (base 2 needs " << 100.0f * kBase2OnRatio << "%)";
-		}
+		where << fixed << setprecision(0) << mmPoint(mmOf(camps[k])) << " mm, " << showpos << s.meanMm - TERRAIN_BASE_MM
+			  << noshowpos << " mm vs base sand, relief " << s.reliefMm << " mm";
+		out << indent << "camp " << k + 1 << "  " << left << setw(50) << where.str() << right << setw(6) << score[k] << " cm³ drains to it";
+		int baseNum = -1;
+		for (size_t b = 0; b < resort->bases.size(); b++)
+			if (resort->bases[b].centerIdx == camps[k]) baseNum = int(b);
+		if (baseNum >= 0) out << "   base " << baseNum + 1;
+		else out << "   not a base: " << 100.0f * score[k] / best << "% of the best camp (needs " << 100.0f * kBaseOnRatio << "%)";
 		out << '\n';
 	}
 
@@ -625,7 +621,7 @@ void addResortView() {
 	if (overlayImageFrom != resort || overlayImageDrainage != showDrainage) {
 		vector<u8vec4> image(GRID_W * GRID_H, u8vec4(0));	// Fully transparent: the gray background shows through
 		if (showDrainage) paintDrainageLayer(image);		// Phase 3, bottom: the backdrop
-		paintBaseRegionLayer(image);						// Phase 3, over the drainage
+		paintBaseCampLayer(image);						// Phase 3, over the drainage
 		overlay.setImage(image, GRID_W, GRID_H);
 		overlayImageFrom = resort;	// Holding the result (not just its address) keeps a later one from passing for it
 		overlayImageDrainage = showDrainage;
@@ -637,29 +633,32 @@ void addResortView() {
 	addSummitLayer();		// Phase 4
 }
 
-// Drainage (Phase 3): every cell tinted by the base its sand drains out through, gray if it drains to neither
+// Drainage (Phase 3): every cell tinted by the base its sand drains to, gray if it drains to a camp that isn't a base
 void paintDrainageLayer(vector<u8vec4> &image) {
-	const vector<OutletCandidate> &cand = resort->debug.candidates;	// cand[k] holds base k's window
+	const vector<int> &camps = resort->debug.camps;
+	vector<int> baseOfCamp(camps.size(), -1);		// Which base each camp became, if any
+	for (size_t k = 0; k < camps.size(); k++)
+		for (size_t b = 0; b < resort->bases.size(); b++)
+			if (resort->bases[b].centerIdx == camps[k]) baseOfCamp[k] = int(b);
 	for (int idx = 0; idx < GRID_W * GRID_H; idx++) {
 		vec4 color = NEITHER_COLOR;
-		for (int k = 0; k < (int)resort->bases.size(); k++)
-			if (inRingWindow(resort->debug.label[idx], cand[k].windowStart, cand[k].windowEnd))
-				color = vec4(BASE_RGB[k], DRAIN_ALPHA);
+		const int camp = resort->debug.drainsTo.empty() ? -1 : resort->debug.drainsTo[idx];
+		if (camp >= 0 && baseOfCamp[camp] >= 0) color = vec4(BASE_RGB[baseOfCamp[camp]], DRAIN_ALPHA);
 		image[idx] = u8vec4(round(color * 255.0f));
 	}
 }
 
-// Base regions (Phase 3): the gentle ground at each base, in its base's hue, more opaque than the drainage
-void paintBaseRegionLayer(vector<u8vec4> &image) {
+// Base camps (Phase 3): each camp's disk, in its base's hue, more opaque than the drainage
+void paintBaseCampLayer(vector<u8vec4> &image) {
 	for (int k = 0; k < (int)resort->bases.size(); k++)
 		for (int idx : resort->bases[k].cells)
 			image[idx] = u8vec4(round(vec4(BASE_RGB[k], REGION_ALPHA) * 255.0f));	// Replaces the drainage tint there
 }
 
-// Base centers (Phase 3): a dot in the base's hue with a white rim, at the center of its region
+// Base centers (Phase 3): a dot in the base's hue with a white rim, at the center of its camp
 void addBaseCenterLayer() {
 	for (int k = 0; k < (int)resort->bases.size(); k++) {
-		const vec2 uv = Calibration::mmToUV(regionCenterMM(resort->bases[k].cells));
+		const vec2 uv = Calibration::mmToUV(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(resort->bases[k].centerIdx)));
 		overlay.addDot(uv, BASE_RIM_MM, vec4(1.0f));
 		overlay.addDot(uv, BASE_DOT_MM, vec4(BASE_RGB[k], 1.0f));
 	}

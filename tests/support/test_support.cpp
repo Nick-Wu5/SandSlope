@@ -34,9 +34,3 @@ vector<glm::vec2> designedPeaks(const string &name) {
 	return {};
 }
 
-char ringSide(int b) {
-	if (b < GRID_H) return 'L';
-	if (b < GRID_H + GRID_W - 1) return 'T';
-	if (b < 2 * GRID_H + GRID_W - 2) return 'R';
-	return 'B';
-}

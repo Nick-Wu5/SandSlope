@@ -32,19 +32,25 @@ std::vector<float> shoulder();	// The standard cone plus a 50 mm bump on its fla
 std::vector<float> steepGentle();
 // The standard cone with a vertical 40 mm cut across its east face, 70 mm east of the tip and 160 mm long
 std::vector<float> cliffCone();
-// The standard cone with a round dent (45 mm deep, 95 mm radius) 130 mm south of the tip. The dent holds water:
+// The standard cone with a round dent (45 mm deep, 65 mm radius) 125 mm south of the tip. The dent holds water:
 // its floor sits ~11 mm below the lowest point of its rim
 std::vector<float> pitCone();
 // The standard cone with the sand rising 8 mm over the last 20 mm toward every wall (22 degrees), like the real box:
-// a base's outlet sits on that lip, and its region has to get past it (kBaseEdgeSlackMm)
+// the camps must still land on the base sand around the cone
 std::vector<float> lipCone();
+
+// Base camp terrains (Phase 3); with flat, cone, crater, pitcone and lipcone above
+// A standard cone against the left wall and one against the right (half cones), with a round basin 20 mm deep and
+// 200 mm in radius in the middle of the box: the lowest flat ground is the middle, not an edge
+std::vector<float> valley();
 
 // Press a fingerprint into the sand: a round dent 10 mm deep, 20 mm across, centered at (xMM, yMM)
 // measured from the bottom-left corner of the box
 void addFingerprint(std::vector<float> &h, float xMM, float yMM);
 
 // The generator called name ("flat", "cone", "ridge", "crater", "bump", "piles20", "piles10" (twoPiles 200 / 100 mm),
-// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone", "lipcone"); returns false if there is none.
+// "plateau", "edgepile", "shoulder", "steepgentle", "cliffcone", "pitcone", "lipcone",
+// "valley"); returns false if there is none.
 // A name ending in .txt is a grid saved from the app (Shift+G), loaded from that path instead.
 bool byName(const std::string &name, std::vector<float> &out);
 

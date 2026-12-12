@@ -60,19 +60,27 @@ static const float STEEP_GENTLE_SEP_MM = 350.0f;	// Tip to tip: > 165 + 177, so 
 static const float CLIFF_LINE_MM       = 70.0f;		// Cone is 78 mm high here: the full 40 mm drop fits
 static const float CLIFF_HALF_LEN_MM   = 80.0f;		// Cut runs 160 mm across the face
 static const float CLIFF_DROP_MM       = 40.0f;
-// Pit cone: a round dent on the cone's south face (toward the bottom edge, where the cone's first base is).
-// A smooth dent only holds water if its downhill wall is steeper than the 31 degree flank it sits on; at 18 mm
-// deep it isn't, and it drains. Held water by dent depth: 40 mm -> 7.0 mm, 45 mm -> 10.8 mm, 50 mm -> 14.9 mm.
-// 45 mm leaves a hollow ~11 mm below its lowest rim point: deeper than the runs' climb tolerance (kMaxClimbMm,
-// 7.5 mm), so leaving it would mean climbing. If that tolerance is tuned above ~10 mm, deepen the dent too.
-static const float PIT_OFFSET_MM       = 130.0f;	// Dent center this far south of the tip
+// Pit cone: a round dent on the cone's south face. It lies wholly on the flank, 60-190 mm from the tip: clear of the
+// runs' start ring (30 mm) above, and clear of the base sand below (the cone's foot is at 200 mm). On base sand its
+// outer half would be a shallow flat hollow, the lowest ground in the box, and a base camp would sit in it, so runs
+// would never have to climb out (until Dec 2026 it was 130 mm out with a 95 mm radius, and did just that).
+// A smooth dent only holds water if its downhill wall is steeper than the 31 degree flank it sits on. Held water
+// by dent depth, at this offset and radius: 40 mm -> 7.0 mm (120 mm out, 70 radius), 45 mm -> 12.8 mm, 55 mm -> 21 mm.
+// 45 mm leaves a hollow ~13 mm below its lowest rim point: deeper than the runs' climb tolerance (kMaxClimbMm,
+// 7.5 mm), so leaving it would mean climbing. If that tolerance is tuned above ~12 mm, deepen the dent too.
+static const float PIT_OFFSET_MM       = 125.0f;	// Dent center this far south of the tip
 static const float PIT_DEPTH_MM        = 45.0f;
-static const float PIT_RADIUS_MM       = 95.0f;
+static const float PIT_RADIUS_MM       = 65.0f;
 // Lip cone: the standard cone, with the sand rising toward every wall like the real box's (saved grids: ~7 mm over
-// the last 20-25 mm). The lip is steeper than kBaseMaxSlopeDeg (atan(8/20) = 22 degrees) and narrower than
-// kBaseEdgeSlackMm, so a base region only gets past it thanks to the edge slack.
+// the last 20-25 mm). A camp's disk may reach into the lip (8 mm at the wall), which raises its mean, so camps should
+// settle a little in from the walls, on the base sand around the cone.
 static const float LIP_HEIGHT_MM       = 8.0f;		// At the wall...
 static const float LIP_WIDTH_MM        = 20.0f;		// ...falling to nothing this far in
+// Valley (base camps): a standard cone against the left wall and one against the right, with a shallow round basin
+// in the middle of the box between them, like a real grid (v354) whose low ground is in the middle, not at an edge.
+// The basin is cosine-shaped, so it is steepest halfway out: atan(pi/2 * 20 / 200) = 9 degrees, gentle enough to camp on.
+static const float VALLEY_DEPTH_MM     = 20.0f;		// Basin bottom below base sand, at the box center
+static const float VALLEY_RADIUS_MM    = 200.0f;	// Basin rim; the piles' feet reach 200 mm in from the walls
 
 // Center of the box in mm, measured from the bottom-left corner
 static const float CENTER_X_MM = 0.5f * PROJ_WIDTH_MM;
@@ -229,6 +237,14 @@ vector<float> lipCone() {
 	});
 }
 
+vector<float> valley() {
+	return fill([](float x, float y) {
+		return TERRAIN_BASE_MM + coneAbove(x, y, 0.0f, CENTER_Y_MM, CONE_HEIGHT_MM, CONE_RADIUS_MM)
+			 + coneAbove(x, y, PROJ_WIDTH_MM, CENTER_Y_MM, CONE_HEIGHT_MM, CONE_RADIUS_MM)
+			 - dentBelow(distFromCenter(x, y), VALLEY_DEPTH_MM, VALLEY_RADIUS_MM);
+	});
+}
+
 void addFingerprint(vector<float> &h, float xMM, float yMM) {
 	// Cosine-shaped, so it has no sharp edge (a real fingertip leaves a smooth dimple, and the real grid is
 	// blurred anyway)
@@ -264,6 +280,7 @@ bool byName(const string &name, vector<float> &out) {
 	else if (name == "cliffcone")   out = cliffCone();
 	else if (name == "pitcone")     out = pitCone();
 	else if (name == "lipcone")     out = lipCone();
+	else if (name == "valley")      out = valley();
 	else return false;
 	return true;
 }

@@ -13,7 +13,7 @@
 // build it. Each phase lives in its own file and knows nothing about the others:
 //   params.hpp       every parameter, in one place
 //   grid_utils.hpp   helpers shared by the phases (neighbors, perimeter ring, slope)
-//   bases.hpp        Phase 3: base areas, where the sand drains out over the box edge
+//   bases.hpp        Phase 3: bases, camps on the lowest flat ground where the runs end
 //   summits.hpp      Phase 4: summits, the peaks that runs start from and lifts go up to
 //   runs.hpp         Phase 5: ski runs from the summits down to the bases
 // No GL or Kinect anywhere in the analysis: it has no use for them, and leaving them out lets resort_test
@@ -25,12 +25,14 @@
 // join summits to bases; both must describe the same sand). Later phases add their own parts (runs, lifts).
 struct ResortAnalysis {
 	int version = -1;				// Terrain version of the grid it was built from
-	std::vector<Base> bases;		// 0, 1 or 2 bases, best first
+	std::vector<Base> bases;		// 0, 1 or 2 bases, lowest camp first
 	std::vector<Summit> summits;	// Highest first (see findSummits)
 	struct Debug {					// For the debug overlay and log; swapped in together with everything else
-		std::vector<int> label;		// Per cell: the ring index of the border cell it drains to (see floodFromBorder)
-		std::vector<OutletCandidate> candidates;	// Both scored candidates, best first; bases[k] came from
-													// candidates[k] (so candidates[k] holds base k's window)
+		// Phase 3. Empty when there are no summits (no resort, so no camps are looked for).
+		std::vector<int> camps;			// Center cells of the camps found (0-2), lowest first; each base is one of them
+		std::vector<CampStats> campStats;	// The camp's disk stats at each camp (same order as camps)
+		std::vector<float> campScores;	// Drainage score of each camp, cm^3 (see campScores)
+		std::vector<int> drainsTo;		// Per cell: which camp (index into camps) its sand drains to (see campDrainage)
 		SummitDebug summits;		// Summit candidates that were rejected (low relief) or merged
 		double summitsMs = 0.0;		// Time findSummits took (Phase 4 alone), for the log
 		// Phase 5. Until Step 7 adds the finished runs to the result, the raw cell paths are the only runs there are:

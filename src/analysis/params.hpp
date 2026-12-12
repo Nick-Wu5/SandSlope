@@ -6,36 +6,36 @@
 // clearly, and are not meant for tuning. Lengths are in mm on the sand unless the name says otherwise.
 
 // ---- Bases (Phase 3) --------------------------------------------------------------------------
+// A base is a camp: a disk of flat, low ground anywhere in the box, the lowest place skiers can gather, which is where
+// runs coming down the slopes end up. Up to two camps; each becomes a base if enough sand drains to it.
 
 // Tunable: the knobs to adjust against real sand.
-constexpr float kMinBaseScoreCm3 = 200.0f;	// Best outlet scores below this: no resort (the sand is flat)
-constexpr float kBase2OnRatio    = 0.40f;	// Base 2 appears once its score reaches 40% of base 1's
-constexpr float kBaseRadiusMm    = 60.0f;	// A base region reaches at most this far from its outlet
-// Within this distance of the box edge, a base region ignores kBaseMaxSlopeDeg. Real sand rises toward the walls
-// (saved grids: ~7 mm over the last 20-25 mm, about 17 degrees), so the outlet sits on a steep lip and the gentle
-// ground behind it was cut off: regions of 1-22 cells. 25 mm clears the lip on every saved grid (125-228 cells);
-// 50 mm gave the same regions but switches the slope test off for nearly all of a 60 mm region.
-constexpr float kBaseEdgeSlackMm = 25.0f;
+constexpr float kCampDiameterMm = 80.0f;	// A camp is a disk this wide (221 cells)
+// Flat enough for a camp: highest minus lowest cell in the disk at most this. Measured over the whole disk rather
+// than cell by cell, because a single cell's slope on real sand is mostly noise (even the flattest 80 mm patches on the
+// saved grids have only 40-60% of their cells under 12 degrees), while 15 mm over 80 mm is about 10 degrees on
+// average. Keeps a camp out of a dug hole (25+ mm of relief) and off a pile's flank. Real-sand camps sit at 12-14 mm.
+constexpr float kCampMaxReliefMm = 15.0f;
+// Two camps' centers at least this far apart: far enough that two camps read as two places, not one big one
+constexpr float kCampSeparationMm = 250.0f;
+// A camp becomes a base once the sand draining to it reaches 40% of the best camp's (the best camp always does)
+constexpr float kBaseOnRatio = 0.40f;
 
 // Fixed: named so the code reads clearly, not meant for tuning.
-// Perimeter window half-width in ring cells: 16 cells ~ 75 mm each side, ~15 cm of border in all.
-// Structural: wide enough that one hill's runoff, which reaches the edge spread over neighboring border
-// cells, lands in one window; narrow enough that the window still says where along the edge it leaves.
-constexpr int kEdgeWindowHalfCells = 16;
-// Heights closer together than this count as equal in the flood's queue (see flood()). About the noise
-// left in the terrain grid: smaller differences are noise, and must not decide which way water crosses
-// flat sand, or the outlets jump around between rebuilds. Real slopes rise more than this within a cell
-// or two, so they still steer the water.
-constexpr float kFloodToleranceMm = 2.0f;
-// Base 2 disappears only once its score falls below 25% of base 1's. Only needs to sit comfortably
-// below kBase2OnRatio, so a score hovering near one threshold can't flip base 2 on and off.
-constexpr float kBase2OffRatio = 0.25f;
-// Outlets this close (mm) count as "the same base" across rebuilds, for the hysteresis.
-// Just needs to exceed how far an outlet jitters between rebuilds of unchanged sand.
+// A base stays until its camp's share falls below 25% of the best camp's. Only needs to sit comfortably below
+// kBaseOnRatio, so a share hovering near one threshold can't flip the base on and off.
+constexpr float kBaseOffRatio = 0.25f;
+// A camp this close (mm) to one of last rebuild's bases counts as "the same base", for the on / off hysteresis
 constexpr float kBaseMatchRadiusMm = 60.0f;
-// Steepest ground a base region may include, in degrees. Keeps the region on the flat ground at the foot
-// of the slopes, where skiers gather; kBaseRadiusMm is what sets its visible size.
-constexpr float kBaseMaxSlopeDeg = 12.0f;
+// A camp stays where it was unless a new spot is lower by more than this. About the noise left in the terrain grid
+// (the same 2 mm as kFloodToleranceMm): on a broad flat floor every spot is equally low to within the noise, and
+// without this the camp would jump around it between rebuilds of unchanged sand.
+constexpr float kCampStickMm = 2.0f;
+// Heights closer together than this count as equal in the drainage flood's queue (see flood()). About the noise
+// left in the terrain grid: smaller differences are noise, and must not decide which way water crosses flat sand,
+// or which camp a cell drains to would flip between rebuilds. Real slopes rise more than this within a cell or two,
+// so they still steer the water.
+constexpr float kFloodToleranceMm = 2.0f;
 
 // ---- Summits (Phase 4) ------------------------------------------------------------------------
 

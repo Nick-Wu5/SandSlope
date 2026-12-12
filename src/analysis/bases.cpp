@@ -22,7 +22,7 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 	MinPQ pq;
 	uint32_t nextOrder = 0;				// Push counter for the FIFO tie-break: same input, same labels, every run
 
-	// The ocean starts at the outlets, each at its own height
+	// The water starts at the seeds, each at its own height
 	for (size_t k = 0; k < seeds.size(); k++) {
 		const int s = seeds[k];
 		if (closed[s]) continue;		// A cell seeded twice keeps its first label
@@ -32,7 +32,7 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 	}
 
 	// Always grow from the lowest water level reached so far. A neighbor is claimed by the first cell
-	// to reach it, which (because we go lowest first) is the cell with the lowest path to an outlet.
+	// to reach it, which (because we go lowest first) is the cell with the lowest path to a seed.
 	int nb[8];
 	while (!pq.empty()) {
 		const PQCell c = pq.top();
@@ -74,157 +74,120 @@ vector<int> flood(const vector<float> &h, const vector<int> &seeds, const vector
 	return label;
 }
 
-vector<int> floodFromBorder(const vector<float> &h) {
-	const vector<int> ring = perimeterRing();
-	vector<int> ringLabels(ring.size());
-	for (int b = 0; b < (int)ring.size(); b++) ringLabels[b] = b;	// Each border cell is its own outlet
-	return flood(h, ring, ringLabels);
+bool keepCamp(float bestScore, float score, bool wasPresent) {
+	// Two thresholds instead of one: a camp that is already a base stays until its share drops below the lower OFF
+	// ratio, but a new one must reach the higher ON ratio. In between, it keeps whatever it was.
+	const float ratio = score / bestScore;
+	return wasPresent ? ratio >= kBaseOffRatio : ratio >= kBaseOnRatio;
 }
 
-// Ring index k steps from c (negative = counterclockwise), wrapping around the ring of size p
-static int ringStep(int c, int k, int p) {
-	return ((c + k) % p + p) % p;
-}
-
-vector<float> windowScores(const vector<float> &h, const vector<int> &label) {
-	const vector<int> ring = perimeterRing();
-	const int p = (int)ring.size();
-	const int w = kEdgeWindowHalfCells;
-	const double cellAreaMM2 = double(CELL_W_MM) * CELL_H_MM;
-
-	// Per outlet b: how many cells drain through it, and the sum of their heights. Summing heights
-	// (rather than only counting cells) is what makes a hill face outweigh the same area of flat sand.
-	vector<double> sumH(p, 0.0);
-	vector<int> cnt(p, 0);
-	for (size_t idx = 0; idx < h.size(); idx++) {
-		sumH[label[idx]] += h[idx];
-		cnt[label[idx]]++;
-	}
-
-	vector<float> score(p);
-	for (int c = 0; c < p; c++) {
-		// Water leaves the window at its lowest border cell, so measure every draining cell's height from there
-		float minZ = h[ring[c]];
-		double windowSumH = 0.0;
-		int windowCnt = 0;
-		for (int k = -w; k <= w; k++) {
-			const int b = ringStep(c, k, p);
-			minZ = std::min(minZ, h[ring[b]]);
-			windowSumH += sumH[b];
-			windowCnt += cnt[b];
-		}
-		// sum over cells of (h - minZ) = sumH - minZ * cnt: mm of sand above the outlet, times cell area
-		// = mm^3; / 1000 = cm^3. Clamped at 0: cells below the outlet (a filled pit) can make it negative.
-		const double volumeMM3 = (windowSumH - double(minZ) * windowCnt) * cellAreaMM2;
-		score[c] = float(std::max(0.0, volumeMM3 / 1000.0));
-	}
-	return score;
-}
-
-vector<OutletCandidate> scoreOutlets(const vector<float> &h, const vector<int> &label) {
-	const vector<int> ring = perimeterRing();
-	const int p = (int)ring.size();
-	const int w = kEdgeWindowHalfCells;
-	const vector<float> score = windowScores(h, label);
-
-	// Best window center; strict > keeps the first (lowest ring index) on ties, so the pick is deterministic
-	auto bestCenter = [&](auto allowed) {
-		int best = -1;
-		for (int c = 0; c < p; c++)
-			if (allowed(c) && (best < 0 || score[c] > score[best])) best = c;
-		return best;
-	};
-	auto ringDistance = [&](int a, int b) { int d = std::abs(a - b); return std::min(d, p - d); };
-
-	const int first = bestCenter([](int) { return true; });
-	const int second = bestCenter([&](int c) { return ringDistance(c, first) >= 2 * w + 1; });
-
-	vector<OutletCandidate> candidates;
-	for (int c : { first, second }) {
-		// The outlet is where the water actually leaves: the window's lowest border cell. Border cells within
-		// kFloodToleranceMm of the lowest count as equally low (the difference is noise), and among those the
-		// one nearest the window's center wins. A real low point, like a notch dug in the edge, still wins
-		// outright; on flat border sand the outlet sits mid-window instead of jumping with the noise.
-		float minZ = h[ring[c]];
-		for (int k = -w; k <= w; k++) minZ = std::min(minZ, h[ring[ringStep(c, k, p)]]);
-		int outlet = -1;
-		for (int k = 0; k <= w && outlet < 0; k++)			// Outward from the center: k = 0, then +-1, +-2, ...
-			for (int b : { ringStep(c, -k, p), ringStep(c, k, p) })
-				if (outlet < 0 && h[ring[b]] < minZ + kFloodToleranceMm) outlet = b;
-		candidates.push_back({ ring[outlet], score[c], ringStep(c, -w, p), ringStep(c, w, p) });
-	}
-	return candidates;
-}
-
-bool inRingWindow(int b, int windowStart, int windowEnd) {
-	return windowStart <= windowEnd ? (b >= windowStart && b <= windowEnd)	// Ordinary window
-									: (b >= windowStart || b <= windowEnd);	// Wraps past the ring's end
-}
-
-bool baseSlopeOk(const vector<float> &h, int idx) {
-	const vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx));
-	const float toEdgeMM = std::min(std::min(p.x, PROJ_WIDTH_MM - p.x), std::min(p.y, PROJ_HEIGHT_MM - p.y));
-	return toEdgeMM <= kBaseEdgeSlackMm || slopeDeg(h, idx) < kBaseMaxSlopeDeg;
-}
-
-vector<int> baseRegion(const vector<float> &h, const vector<int> &label, int outletIdx, int windowStart, int windowEnd) {
-	// Breadth-first search outward from the outlet. A cell joins only if it passes all three tests, and
-	// the search only continues from cells that joined, so the region is one connected patch of gentle
-	// ground: it stops at the foot of the slopes, at the radius, and where the sand drains elsewhere.
-	// Next to the wall the slope test is waived (baseSlopeOk), so a lip of sand along the edge doesn't cut
-	// the outlet off from the flat ground behind it.
-	const vec2 outletMM = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(outletIdx));
-	auto qualifies = [&](int idx) {
-		return baseSlopeOk(h, idx) &&
-			   distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx)), outletMM) <= kBaseRadiusMm &&
-			   inRingWindow(label[idx], windowStart, windowEnd);
-	};
-
-	vector<bool> visited(h.size(), false);
-	vector<int> region = { outletIdx };		// The outlet is always in its own base, even on a steep edge
-	visited[outletIdx] = true;
-	std::queue<int> frontier;
-	frontier.push(outletIdx);
-	int nb[8];
-	while (!frontier.empty()) {
-		const int c = frontier.front();
-		frontier.pop();
-		const int count = neighbors8(c, nb);
-		for (int k = 0; k < count; k++) {
-			const int m = nb[k];
-			if (visited[m]) continue;
-			visited[m] = true;			// Tested once: a cell that fails can't pass later from another side
-			if (!qualifies(m)) continue;
-			region.push_back(m);
-			frontier.push(m);
-		}
-	}
-	return region;
-}
-
-vec2 regionCenterMM(const vector<int> &cells) {
-	if (cells.empty()) return vec2(0.0f);
-	vec2 lo(std::numeric_limits<float>::max()), hi(std::numeric_limits<float>::lowest());
-	for (int idx : cells) {
-		const vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx));
-		lo = min(lo, p);
-		hi = max(hi, p);
-	}
-	return 0.5f * (lo + hi);
-}
-
-bool keepBase2(float score1, float score2, bool wasPresent) {
-	// Two thresholds instead of one: a base 2 that already exists stays until its share drops below the
-	// lower OFF ratio, but a new one must reach the higher ON ratio. In between, it keeps whatever it was.
-	const float ratio = score2 / score1;
-	return wasPresent ? ratio >= kBase2OffRatio : ratio >= kBase2OnRatio;
-}
-
-bool hadBaseNear(const vector<Base> *prevBases, int outletIdx) {
+bool hadBaseNear(const vector<Base> *prevBases, int centerIdx) {
 	if (!prevBases) return false;	// First run: nothing was there before
-	const vec2 here = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(outletIdx));
+	const vec2 here = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(centerIdx));
 	for (const Base &b : *prevBases)
-		if (distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.outletIdx)), here) <= kBaseMatchRadiusMm)
+		if (distance(TerrainGrid::cellCenterMM(TerrainGrid::cellOf(b.centerIdx)), here) <= kBaseMatchRadiusMm)
 			return true;
 	return false;
+}
+
+// ---- Base camps -------------------------------------------------------------------------------
+
+vector<Offset> campDisk() {
+	return diskOffsets(0.5f * kCampDiameterMm, CELL_W_MM, CELL_H_MM, true);
+}
+
+vector<int> campCells(int centerIdx) {
+	const ivec2 c = TerrainGrid::cellOf(centerIdx);
+	vector<int> cells;
+	for (const Offset &o : campDisk()) {
+		const ivec2 p = c + ivec2(o.di, o.dj);
+		if (TerrainGrid::inGrid(p)) cells.push_back(TerrainGrid::cellIndex(p));
+	}
+	return cells;
+}
+
+vector<CampStats> campStatsMap(const vector<float> &h) {
+	const vector<Offset> disk = campDisk();
+	// How far the disk reaches from its center, in cells: a camp fits if its center is at least this far from
+	// every wall. Same for every center, so it is worked out once.
+	int reachI = 0, reachJ = 0;
+	for (const Offset &o : disk) {
+		reachI = std::max(reachI, std::abs(o.di));
+		reachJ = std::max(reachJ, std::abs(o.dj));
+	}
+
+	vector<CampStats> stats(h.size(), CampStats{ false, 0.0f, 0.0f });
+	for (int j = reachJ; j < GRID_H - reachJ; j++) {
+		for (int i = reachI; i < GRID_W - reachI; i++) {
+			// Every cell of the disk is in the box here, so no bounds checks inside
+			double sum = 0.0;
+			float lo = std::numeric_limits<float>::max(), hi = std::numeric_limits<float>::lowest();
+			for (const Offset &o : disk) {
+				const float z = h[TerrainGrid::cellIndex(ivec2(i + o.di, j + o.dj))];
+				sum += z;
+				lo = std::min(lo, z);
+				hi = std::max(hi, z);
+			}
+			stats[TerrainGrid::cellIndex(ivec2(i, j))] = { true, float(sum / disk.size()), hi - lo };
+		}
+	}
+	return stats;
+}
+
+bool campFlat(const CampStats &s) {
+	return s.fits && s.reliefMm <= kCampMaxReliefMm;
+}
+
+// True if cell idx is at least kCampSeparationMm from every center in others
+static bool farFromAll(int idx, const vector<int> &others) {
+	const vec2 p = TerrainGrid::cellCenterMM(TerrainGrid::cellOf(idx));
+	for (int other : others)
+		if (distance(p, TerrainGrid::cellCenterMM(TerrainGrid::cellOf(other))) < kCampSeparationMm) return false;
+	return true;
+}
+
+int lowestCamp(const vector<CampStats> &stats, const vector<int> &awayFrom) {
+	int best = -1;
+	for (int idx = 0; idx < (int)stats.size(); idx++) {
+		if (!campFlat(stats[idx])) continue;
+		// Strict <: on equal means the lower index (found first) stays, so the pick never depends on anything
+		// but the heights
+		if (best >= 0 && stats[idx].meanMm >= stats[best].meanMm) continue;
+		if (!farFromAll(idx, awayFrom)) continue;
+		best = idx;
+	}
+	return best;
+}
+
+int stickyCamp(const vector<CampStats> &stats, int lowest, int previous, const vector<int> &awayFrom) {
+	if (lowest < 0 || previous < 0) return lowest;	// No flat ground now (then the old spot isn't flat either), or no old spot
+	const bool stillGood = campFlat(stats[previous]) && farFromAll(previous, awayFrom) &&
+						   stats[previous].meanMm <= stats[lowest].meanMm + kCampStickMm;
+	return stillGood ? previous : lowest;
+}
+
+vector<int> campDrainage(const vector<float> &h, const vector<int> &camps) {
+	vector<int> seeds, labels;
+	for (int k = 0; k < (int)camps.size(); k++)
+		for (int idx : campCells(camps[k])) {
+			seeds.push_back(idx);
+			labels.push_back(k);
+		}
+	return flood(h, seeds, labels);
+}
+
+vector<float> campScores(const vector<float> &h, const vector<int> &camps, const vector<CampStats> &stats,
+						 const vector<int> &drainsTo) {
+	// Sum of (height above the camp) over the cells that drain to it, times cell area: mm^3, / 1000 = cm^3.
+	// Each cell is clamped at 0 on its own, so sand lying below a camp (a dip on the way) doesn't cancel out a pile.
+	const double cellAreaMM2 = double(CELL_W_MM) * CELL_H_MM;
+	vector<double> sum(camps.size(), 0.0);
+	for (size_t idx = 0; idx < h.size(); idx++) {
+		const int k = drainsTo[idx];
+		if (k < 0) continue;
+		sum[k] += std::max(0.0f, h[idx] - stats[camps[k]].meanMm);
+	}
+	vector<float> score(camps.size());
+	for (size_t k = 0; k < camps.size(); k++) score[k] = float(sum[k] * cellAreaMM2 / 1000.0);
+	return score;
 }
