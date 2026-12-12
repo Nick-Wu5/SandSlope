@@ -19,7 +19,7 @@
 //   ./build/resort_test camps <flat|cone|crater|pitcone|lipcone|valley|all>  base camps: the lowest flat disks
 //   ./build/resort_test slope                                           slope helper on known flank angles
 //   ./build/resort_test pq                                              min-priority queue order and tie-break
-//   ./build/resort_test grid                                            8-neighbor and perimeter ring helpers
+//   ./build/resort_test grid                                            8-neighbor helper
 //   ./build/resort_test gridfile                                        saving and loading a grid (Shift+G files)
 //
 // Real sand: wherever a command takes a terrain name, it also takes the path of a grid saved from the app with

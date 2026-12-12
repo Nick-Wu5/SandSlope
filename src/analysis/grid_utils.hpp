@@ -43,11 +43,6 @@ using MinPQ = std::priority_queue<PQCell, std::vector<PQCell>, Higher>;
 // 8 inside, 5 on an edge, 3 at a corner.
 int neighbors8(int idx, int out[8]);
 
-// Every border cell exactly once, clockwise as seen from above: up the left side from the bottom-left
-// corner, right along the top, down the right side, then left along the bottom.
-// 2 * (GRID_W + GRID_H) - 4 cells; consecutive entries (and the last and first) are neighbors.
-std::vector<int> perimeterRing();
-
 // Surface gradient at cell idx: (dz/dx, dz/dy), mm of height per mm across the sand. Central differences
 // over the two neighbors on each axis, using the real cell spacing (cells are not exactly square);
 // one-sided at the box edges, where one neighbor is missing.

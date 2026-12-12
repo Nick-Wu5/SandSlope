@@ -63,7 +63,7 @@ the command applies to.
 | `choose rules` | Phase 5: the choosing rules on hand-made runs. |
 | `gridfile` | Saving and reading back a grid file. |
 | `change [<before> <after>]` | When the analysis rebuilds: noise, fingerprints and a dig. With two saved grids, how far the sand moved between them and whether that rebuilds. |
-| `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors and the border ring, the slope measure. |
+| `pq`, `grid`, `slope` | Shared helpers: the priority queue, neighbors, the slope measure. |
 | `labels`, `paths` | Orientation checks for the map printers. |
 
 ### Synthetic terrains

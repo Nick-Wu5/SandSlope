@@ -41,7 +41,10 @@ static int cliffCutColumn() {
 static vector<float> heldWaterMm(const vector<float> &h) {
 	vector<float> level(h.size(), INFINITY);
 	priority_queue<pair<float, int>, vector<pair<float, int>>, greater<>> pq;	// Lowest level first
-	for (int idx : perimeterRing()) { level[idx] = h[idx]; pq.push({ h[idx], idx }); }
+	for (int idx = 0; idx < (int)h.size(); idx++) {		// Water drains away over every border cell
+		const glm::ivec2 c = TerrainGrid::cellOf(idx);
+		if (c.x == 0 || c.y == 0 || c.x == GRID_W - 1 || c.y == GRID_H - 1) { level[idx] = h[idx]; pq.push({ h[idx], idx }); }
+	}
 	vector<bool> done(h.size(), false);
 	int nb[8];
 	while (!pq.empty()) {

@@ -12,7 +12,7 @@
 // This file is the orchestrator: it defines the result (ResortAnalysis) and runs the phases in order to
 // build it. Each phase lives in its own file and knows nothing about the others:
 //   params.hpp       every parameter, in one place
-//   grid_utils.hpp   helpers shared by the phases (neighbors, perimeter ring, slope)
+//   grid_utils.hpp   helpers shared by the phases (neighbors, priority queue, slope)
 //   bases.hpp        Phase 3: bases, camps on the lowest flat ground where the runs end
 //   summits.hpp      Phase 4: summits, the peaks that runs start from and lifts go up to
 //   runs.hpp         Phase 5: ski runs from the summits down to the bases

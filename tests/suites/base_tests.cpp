@@ -94,10 +94,15 @@ void testDrainage(const string &name) {
 // Choosing bases: the camp hysteresis and the "same place" match on their own, stickiness on hand-made camps, each
 // terrain, stickiness through a rebuild, and the result swap
 void testBases() {
-	cout << "\n=== keepCamp (best camp's score = 100) ===\n";
+	// Scores relative to the ratios, so the cases still mean the same thing after kBaseOnRatio / kBaseOffRatio are tuned:
+	// above ON, between OFF and ON (where the old state decides), and below OFF
+	cout << "\n=== keepCamp (best camp's score = 100; ON " << 100.0f * kBaseOnRatio << "%, OFF " << 100.0f * kBaseOffRatio
+		 << "%) ===\n";
+	const float above = 100.0f * kBaseOnRatio + 5.0f, between = 50.0f * (kBaseOnRatio + kBaseOffRatio),
+				below = 100.0f * kBaseOffRatio - 5.0f;
 	struct Row { float score; bool wasPresent; bool expected; };
-	for (Row r : { Row{ 100, false, true }, Row{ 50, false, true }, Row{ 35, false, false }, Row{ 35, true, true },
-				   Row{ 20, true, false } }) {
+	for (Row r : { Row{ 100, false, true }, Row{ above, false, true }, Row{ between, false, false }, Row{ between, true, true },
+				   Row{ below, true, false } }) {
 		bool got = keepCamp(100.0f, r.score, r.wasPresent);
 		check(got == r.expected, "score " + to_string(int(r.score)) + ", wasPresent " + (r.wasPresent ? "true " : "false") +
 								 " -> " + (got ? "true" : "false"));

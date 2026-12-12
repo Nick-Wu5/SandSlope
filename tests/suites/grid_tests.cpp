@@ -1,5 +1,5 @@
-// resort_test: the helpers every phase shares (grid_utils.hpp): the min-priority queue, 8-neighbors, the
-// perimeter ring, and the slope helper.
+// resort_test: the helpers every phase shares (grid_utils.hpp): the min-priority queue, 8-neighbors, and the slope
+// helper.
 
 #include "suites/suites.hpp"
 #include <algorithm>
@@ -10,7 +10,6 @@
 #include <iostream>
 #include <queue>
 #include <random>
-#include <set>
 #include <string>
 #include <vector>
 #include "analysis/grid_file.hpp"
@@ -66,10 +65,6 @@ void testPriorityQueue() {
 void testGridHelpers() {
 	using glm::ivec2;
 	auto idx = [](int x, int y) { return TerrainGrid::cellIndex(ivec2(x, y)); };
-	auto cellName = [](int i) {
-		ivec2 c = TerrainGrid::cellOf(i);
-		return "(" + to_string(c.x) + "," + to_string(c.y) + ")";
-	};
 
 	cout << "\n=== 8-neighbors ===\n";
 	int nb[8];
@@ -78,35 +73,6 @@ void testGridHelpers() {
 	int nInterior = neighbors8(idx(80, 64), nb);
 	cout << "corner (0,0): " << nCorner << ", bottom edge (5,0): " << nEdge << ", interior (80,64): " << nInterior << '\n';
 	check(nCorner == 3 && nEdge == 5 && nInterior == 8, "corner 3, edge 5, interior 8 neighbors");
-
-	cout << "\n=== perimeter ring ===\n";
-	const vector<int> ring = perimeterRing();
-	const int expected = 2 * (GRID_W + GRID_H) - 4;
-	auto onBorder = [](ivec2 c) { return c.x == 0 || c.x == GRID_W - 1 || c.y == 0 || c.y == GRID_H - 1; };
-	auto isCorner = [](ivec2 c) { return (c.x == 0 || c.x == GRID_W - 1) && (c.y == 0 || c.y == GRID_H - 1); };
-
-	cout << "size " << ring.size() << " (expected " << expected << ")\n";
-	cout << "corners at ring index:";
-	for (int k = 0; k < (int)ring.size(); k++)
-		if (isCorner(TerrainGrid::cellOf(ring[k]))) cout << "  " << k << ' ' << cellName(ring[k]);
-	cout << "\nfirst three: " << cellName(ring[0]) << ' ' << cellName(ring[1]) << ' ' << cellName(ring[2])
-		 << "   last: " << cellName(ring.back()) << '\n';
-
-	// Every entry is a border cell, none repeats, and each one touches the next (wrapping at the end)
-	set<int> unique(ring.begin(), ring.end());
-	bool allBorder = true, allAdjacent = true;
-	for (int k = 0; k < (int)ring.size(); k++) {
-		ivec2 c = TerrainGrid::cellOf(ring[k]);
-		ivec2 next = TerrainGrid::cellOf(ring[(k + 1) % ring.size()]);
-		ivec2 step = glm::abs(next - c);
-		if (!onBorder(c)) allBorder = false;
-		if (glm::max(step.x, step.y) != 1) allAdjacent = false;	// Neighbors differ by at most 1 in x and y
-	}
-	check((int)ring.size() == expected, "ring has 2*(W+H)-4 = " + to_string(expected) + " cells");
-	check((int)unique.size() == expected, "every ring cell is unique (each corner listed once)");
-	check(allBorder, "every ring cell is on the border");
-	check(allAdjacent, "consecutive ring cells are neighbors, including last -> first");
-	check(ring[1] == idx(0, 1), "clockwise: second cell is (0,1), going up the left side");
 }
 
 // The slope helper against the synthetic shapes' known flank angles

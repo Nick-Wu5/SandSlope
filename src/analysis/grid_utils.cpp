@@ -19,22 +19,6 @@ int neighbors8(int idx, int out[8]) {
 	return count;
 }
 
-vector<int> perimeterRing() {
-	// Four sides, each starting one past the previous side's last cell, so every corner is listed once:
-	//   left   (0, 0)          .. (0, H-1)       H cells, includes both left corners
-	//   top    (1, H-1)        .. (W-1, H-1)     W-1 cells, ends at the top-right corner
-	//   right  (W-1, H-2)      .. (W-1, 0)       H-1 cells, ends at the bottom-right corner
-	//   bottom (W-2, 0)        .. (1, 0)         W-2 cells, stops next to where we started
-	const int W = GRID_W, H = GRID_H;
-	vector<int> ring;
-	ring.reserve(2 * (W + H) - 4);
-	for (int y = 0; y < H; y++)        ring.push_back(TerrainGrid::cellIndex(ivec2(0, y)));
-	for (int x = 1; x < W; x++)        ring.push_back(TerrainGrid::cellIndex(ivec2(x, H - 1)));
-	for (int y = H - 2; y >= 0; y--)   ring.push_back(TerrainGrid::cellIndex(ivec2(W - 1, y)));
-	for (int x = W - 2; x >= 1; x--)   ring.push_back(TerrainGrid::cellIndex(ivec2(x, 0)));
-	return ring;
-}
-
 vec2 heightGradient(const vector<float> &h, int idx) {
 	const ivec2 c = TerrainGrid::cellOf(idx);
 	// Neighbors on each side, clamped at the box edge: inside the box this is a central difference over

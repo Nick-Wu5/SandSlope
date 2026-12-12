@@ -8,7 +8,7 @@
 // the top row of the box is printed first, so the terminal matches the box. Downsampled to fit about
 // 80 columns, taking twice as many rows per character as columns because terminal characters are
 // about twice as tall as they are wide. That way a circle in the box prints as a circle.
-// A frame of '+', '-' and '|' marks the box edges, where bases will sit.
+// A frame of '+', '-' and '|' marks the box edges.
 namespace ascii {
 
 // A character to draw on top of the height shades at one cell, e.g. '^' for a summit. Pick characters that
