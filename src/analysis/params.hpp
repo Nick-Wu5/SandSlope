@@ -24,7 +24,7 @@ constexpr float kBaseOnRatio = 0.30f;
 // Fixed: named so the code reads clearly, not meant for tuning.
 // A base stays until its camp's share falls below 25% of the best camp's. Only needs to sit comfortably below
 // kBaseOnRatio, so a share hovering near one threshold can't flip the base on and off.
-constexpr float kBaseOffRatio = 0.25f;
+constexpr float kBaseOffRatio = 0.15f;
 // A camp this close (mm) to one of last rebuild's bases counts as "the same base", for the on / off hysteresis
 constexpr float kBaseMatchRadiusMm = 60.0f;
 // A camp stays where it was unless a new spot is lower by more than this. About the noise left in the terrain grid
