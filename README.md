@@ -1,6 +1,55 @@
 # SandSlope
 
-AR Sandbox Ski Resort with Terrain-Driven Ski Runs
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus&logoColor=white)
+![OpenGL 3.3](https://img.shields.io/badge/OpenGL-3.3%20core-5586A4?logo=opengl&logoColor=white)
+![GLSL](https://img.shields.io/badge/GLSL-330-5586A4)
+![CMake 3.18+](https://img.shields.io/badge/CMake-3.18%2B-064F8C?logo=cmake&logoColor=white)
+![Platform: macOS](https://img.shields.io/badge/platform-macOS-000000?logo=apple&logoColor=white)
+![Sensor: Kinect v1](https://img.shields.io/badge/sensor-Kinect%20v1-107C10)
+![GLFW](https://img.shields.io/badge/GLFW-3-orange)
+![GLM](https://img.shields.io/badge/GLM-header--only-lightgrey)
+![libfreenect](https://img.shields.io/badge/libfreenect-OpenKinect-blue)
+
+An augmented-reality sandbox that turns whatever you sculpt into a ski resort.
+
+A Kinect v1 above the box reads the height of the sand, and a projector paints the result back onto it: an elevation
+color map with contour lines, plus a resort laid out to fit the terrain. Whenever the sand settles into a new
+shape, SandSlope works out where the resort goes:
+
+- **Summits**: the peaks that stand out from the ground around them.
+- **Bases**: up to two flat, low camps where the sand drains.
+- **Ski runs**: paths from each summit down to a base. A search keeps them off cliffs and uphill stretches, and they
+  are then smoothed into curves and graded green, blue or black by how steep they are.
+- **Skiers**: animated skiers carve their way down each run.
+
+Build a mountain and runs appear on its faces. Dig a valley and they reroute. When the terrain changes, the old
+layout fades out as the new one fades in.
+
+## Demos
+
+▶️ **[Watch the full live demo video](https://www.youtube.com/watch?v=VIDEO_ID)**
+<!-- TODO: replace VIDEO_ID with the real video link -->
+
+<table>
+  <tr>
+    <td><img src="docs/demos/sandSlopeLiveDemo.gif" width="400" alt="SandSlope live demo with an audience around the sandbox"></td>
+    <td><img src="docs/demos/sandSlopeLiveDemo2.gif" width="400" alt="Close-up of the sandbox with the projected terrain, ski runs and base camps"></td>
+  </tr>
+  <tr>
+    <td align="center">Live demo with an audience</td>
+    <td align="center">Close-up: projected terrain, runs and base camps</td>
+  </tr>
+</table>
+
+## System Architecture
+
+How a depth frame becomes a ski resort on the sand. Every frame, the Kinect's depth data is filtered and drawn as the
+terrain. Once the sand has changed and hands are out of the box, the resort analysis is rebuilt: summits, then
+bases, then runs. The new result is swapped in whole and cross-faded on screen.
+
+<p align="center">
+  <img src="docs/sandslope_architecture_overview.png" width="600" alt="SandSlope system architecture: sensor thread, per-frame main thread, rebuild-only analysis, and GPU passes">
+</p>
 
 ## Setup (macOS only)
 
