@@ -19,7 +19,7 @@ constexpr float kCampMaxReliefMm = 15.0f;
 // Two camps' centers at least this far apart: far enough that two camps read as two places, not one big one
 constexpr float kCampSeparationMm = 250.0f;
 // A camp becomes a base once the sand draining to it reaches 40% of the best camp's (the best camp always does)
-constexpr float kBaseOnRatio = 0.40f;
+constexpr float kBaseOnRatio = 0.30f;
 
 // Fixed: named so the code reads clearly, not meant for tuning.
 // A base stays until its camp's share falls below 25% of the best camp's. Only needs to sit comfortably below
@@ -87,7 +87,7 @@ constexpr float kLeadInMm = 80.0f;
 constexpr float kSameFaceJoinMm = 80.0f;
 // Runs kept per summit, each on a different face, and in total over all summits (tallest summits first). Six runs
 // is about what reads clearly on a sandbox from across the room.
-constexpr int kMaxRunsPerSummit = 3;
+constexpr int kMaxRunsPerSummit = 4;
 constexpr int kMaxRunsTotal = 6;
 // Width of a run's drawn strip, mm (6 cm: reads as a ski run from across the room). Also what "overlapping" means
 // when choosing runs: two strips overlap wherever their center lines are closer than this.
@@ -96,6 +96,6 @@ constexpr float kRunStripWidthMm = 60.0f;
 // would be painted over each other for most of the way, and read as one run. Runs from different faces still meet
 // near the base they share: with 60 mm strips the kept runs on the test terrains overlap 25-45% (cliffcone 45%),
 // so this can't go much lower without dropping runs that only merge at the bottom.
-constexpr float kMaxRunOverlap = 0.5f;
+constexpr float kMaxRunOverlap = 0.75f;
 
 #endif
