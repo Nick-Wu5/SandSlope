@@ -28,9 +28,6 @@ layout fades out as the new one fades in.
 
 ## Demos
 
-▶️ **[Watch the full live demo video](https://www.youtube.com/watch?v=VIDEO_ID)**
-<!-- TODO: replace VIDEO_ID with the real video link -->
-
 <table>
   <tr>
     <td><img src="docs/demos/sandSlopeLiveDemo.gif" width="400" alt="SandSlope live demo with an audience around the sandbox"></td>
@@ -38,7 +35,7 @@ layout fades out as the new one fades in.
   </tr>
   <tr>
     <td align="center">Live demo with an audience</td>
-    <td align="center">Close-up: projected terrain, runs and base camps</td>
+    <td align="center">Projected terrain - full video coming soon...</td>
   </tr>
 </table>
 
