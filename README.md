@@ -28,6 +28,8 @@ layout fades out as the new one fades in.
 
 ## Demos
 
+https://github.com/user-attachments/assets/7275c175-2b07-4f7f-b9c8-3f39bbbbf555
+
 <table>
   <tr>
     <td><img src="docs/demos/sandSlopeLiveDemo.gif" width="400" alt="SandSlope live demo with an audience around the sandbox"></td>
@@ -35,7 +37,7 @@ layout fades out as the new one fades in.
   </tr>
   <tr>
     <td align="center">Live demo with an audience</td>
-    <td align="center">Projected terrain - full video coming later today...</td>
+    <td align="center">Live demo pt.2</td>
   </tr>
 </table>
 
