@@ -35,7 +35,7 @@ layout fades out as the new one fades in.
   </tr>
   <tr>
     <td align="center">Live demo with an audience</td>
-    <td align="center">Projected terrain - full video coming soon...</td>
+    <td align="center">Projected terrain - full video coming later today...</td>
   </tr>
 </table>
 
