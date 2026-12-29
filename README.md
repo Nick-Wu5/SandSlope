@@ -181,6 +181,8 @@ To check both settings, press **G** outside calibration mode:
   <https://web.cs.ucdavis.edu/~okreylos/ResDev/SARndbox/>.
   This project was inspired by it. The depth stability filter that ignores hands and sensor noise
   ([terrain.cpp](src/sensor/terrain.cpp)) is modeled on its `FrameFilter`.
+- **Purdue CGVLab AR sandbox**: Built on the Purdue CGVLab's AR sandbox. The basic Kinect input began as Windows
+  starter code provided by Professor Daniel Aliaga, which I rewrote for macOS using GLFW and libfreenect.
 - **Priority-Flood**: R. Barnes, C. Lehman, D. Mulla. "Priority-Flood: An Optimal Depression-Filling and
   Watershed-Labeling Algorithm for Digital Elevation Models." *Computers & Geosciences* 62 (2014): 117–127.
   [arXiv:1511.04463](https://arxiv.org/abs/1511.04463).
