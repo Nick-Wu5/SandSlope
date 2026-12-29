@@ -56,8 +56,7 @@ layout fades out as the new one fades in.
 
 ## Demos
 
-▶️ **[Watch the full live demo video](https://www.youtube.com/watch?v=VIDEO_ID)**
-<!-- TODO: replace VIDEO_ID with the real video link -->
+https://github.com/user-attachments/assets/7275c175-2b07-4f7f-b9c8-3f39bbbbf555
 
 <table>
   <tr>
@@ -66,7 +65,7 @@ layout fades out as the new one fades in.
   </tr>
   <tr>
     <td align="center">Live demo with an audience</td>
-    <td align="center">Close-up: projected terrain, runs and base camps</td>
+    <td align="center">Live demo pt.2</td>
   </tr>
 </table>
 
